@@ -32,7 +32,8 @@ jobs:
 
       - name: Prepare documentation site
         run: |
-          mkdir -p _site/images
+          mkdir -p _site/images _site/Resources
+          cp Resources/Icon128.png _site/Resources/
           cp index.html README.md README.ru.md _site/
           cp -R images/. _site/images/
 
