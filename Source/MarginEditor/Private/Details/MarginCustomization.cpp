@@ -1,6 +1,6 @@
 #include "Details/MarginCustomization.h"
 
-#include "UI/SNineSliceEditor.h"
+#include "UI/SMarginEditor.h"
 
 #include "Delegates/Delegate.h"
 #include "DetailLayoutBuilder.h"
@@ -14,7 +14,7 @@
 #include "Math/NumericLimits.h"
 #include "Misc/Attribute.h"
 #include "PropertyHandle.h"
-#include "ScopedTransaction.h"
+#include "Misc/MessageDialog.h"
 #include "Styling/SlateBrush.h"
 #include "UObject/UnrealType.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
@@ -136,8 +136,8 @@ void FMarginCustomization::CustomizeHeader(
         .VAlign(VAlign_Center)
         [
             SNew(SButton)
-            .IsEnabled_Lambda([Handle = StructPropertyHandle]() { return Handle->GetNumPerObjectValues() == 1; })
-            .ToolTipText(NSLOCTEXT("NineSliceEditor", "SingleBrush", "Edit the margins of a single selected brush."))
+            .IsEnabled_Lambda([Handle = StructPropertyHandle]() { return Handle->IsValidHandle() && Handle->GetNumPerObjectValues() == 1; })
+            .ToolTipText(NSLOCTEXT("MarginEditor", "SingleBrush", "Edit the margins of a single selected brush."))
             .Text(
                 FText::FromString(
                     TEXT("Edit")
@@ -336,6 +336,11 @@ void FMarginCustomization::OnMarginTextCommitted(
     ETextCommit::Type InCommitType
 )
 {
+    if (InCommitType == ETextCommit::OnCleared || InText.ToString() == GetMarginTextFromProperties())
+    {
+        if (MarginEditableTextBox.IsValid()) { MarginEditableTextBox->SetError(FString()); }
+        return;
+    }
     FString InString =
         InText.ToString();
 
@@ -385,7 +390,7 @@ void FMarginCustomization::OnMarginTextCommitted(
                         Value
                     );
 
-                if (NumericValue.IsSet())
+                if (NumericValue.IsSet() && FMath::IsFinite(NumericValue.GetValue()))
                 {
                     Value =
                         NumericValue.GetValue();
@@ -479,32 +484,14 @@ void FMarginCustomization::OnMarginTextCommitted(
                     }
                 }
 
-                FScopedTransaction Transaction(
-                    FText::Format(
-                        FText::FromString(
-                            TEXT("Edit {0}")
-                        ),
-                        StructPropertyHandle->GetPropertyDisplayName()
-                    )
-                );
-
-                if (ChildPropertyHandles.Num() >= 4)
+                const FStructProperty* Property = CastField<FStructProperty>(StructPropertyHandle->GetProperty());
+                if (!Property || !StructPropertyHandle->IsEditable()) { return; }
+                FString Formatted;
+                Property->Struct->ExportText(Formatted, &NewMargin, &NewMargin, nullptr, PPF_None, nullptr);
+                if (StructPropertyHandle->SetValueFromFormattedString(Formatted) != FPropertyAccess::Success)
                 {
-                    ChildPropertyHandles[0]->SetValue(
-                        NewMargin.Left
-                    );
-
-                    ChildPropertyHandles[1]->SetValue(
-                        NewMargin.Top
-                    );
-
-                    ChildPropertyHandles[2]->SetValue(
-                        NewMargin.Right
-                    );
-
-                    ChildPropertyHandles[3]->SetValue(
-                        NewMargin.Bottom
-                    );
+                    MarginEditableTextBox->SetError(NSLOCTEXT("MarginEditor", "WriteFailed", "Could not update the selected brush margins."));
+                    return;
                 }
 
                 if (MarginEditableTextBox.IsValid())
@@ -524,10 +511,10 @@ void FMarginCustomization::OnMarginTextCommitted(
             MarginEditableTextBox->SetError(
                 FText::FromString(
                     TEXT(
-                        "Valid Margin formats are:\n"
-                        "Uniform Margin; eg. 0.5\n"
-                        "Horizontal / Vertical Margins; eg. 2, 3\n"
-                        "Left / Top / Right / Bottom Margins; eg. 0.2, 1, 1.5, 3"
+                        "Enter 1, 2 or 4 values between 0 and 1.\n"
+                        "All sides: 0.25\n"
+                        "Horizontal, vertical: 0.2, 0.3\n"
+                        "Left, top, right, bottom: 0.1, 0.2, 0.3, 0.4"
                     )
                 )
             );
@@ -539,7 +526,7 @@ FString FMarginCustomization::GetMarginTextFromProperties() const
 {
     FString MarginText;
 
-    float PropertyValues[4];
+    float PropertyValues[4] = {};
 
     bool bMultipleValues =
         false;
@@ -564,6 +551,7 @@ FString FMarginCustomization::GetMarginTextFromProperties() const
                 PropertyValues[PropertyIndex]
             );
 
+        if (Result == FPropertyAccess::Fail) { return FString(); }
         if (
             Result ==
             FPropertyAccess::MultipleValues
@@ -695,6 +683,13 @@ void FMarginCustomization::OnEndSliderMovement(
     }
 }
 
+float FMarginCustomization::LimitSide(float Value, int32 Index) const
+{
+    if (!bIsMarginUsingUVSpace) { return Value; }
+    const TOptional<float> Opposite = OnGetValue((Index + 2) % 4);
+    return FMath::Clamp(Value, 0.0f, 1.0f - FMath::Clamp(Opposite.Get(0.0f), 0.0f, 1.0f));
+}
+
 void FMarginCustomization::OnValueCommitted(
     float NewValue,
     ETextCommit::Type CommitType,
@@ -702,13 +697,11 @@ void FMarginCustomization::OnValueCommitted(
 )
 {
     if (
-        ChildPropertyHandles.IsValidIndex(
-            PropertyIndex
-        )
+        FMath::IsFinite(NewValue) && ChildPropertyHandles.IsValidIndex(PropertyIndex)
     )
     {
         ChildPropertyHandles[PropertyIndex]->SetValue(
-            NewValue
+            LimitSide(NewValue, PropertyIndex)
         );
     }
 }
@@ -720,16 +713,14 @@ void FMarginCustomization::OnValueChanged(
 {
     if (
         bIsUsingSlider &&
-        ChildPropertyHandles.IsValidIndex(
-            PropertyIndex
-        )
+        FMath::IsFinite(NewValue) && ChildPropertyHandles.IsValidIndex(PropertyIndex)
     )
     {
         const EPropertyValueSetFlags::Type Flags =
             EPropertyValueSetFlags::InteractiveChange;
 
         ChildPropertyHandles[PropertyIndex]->SetValue(
-            NewValue,
+            LimitSide(NewValue, PropertyIndex),
             Flags
         );
     }
@@ -769,8 +760,9 @@ FReply FMarginCustomization::OnEditClicked()
             RawData[0]
         );
 
-    if (!Brush)
+    if (!Brush || !::IsValid(Brush->GetResourceObject()))
     {
+        FMessageDialog::Open(EAppMsgType::Ok, NSLOCTEXT("MarginEditor", "MissingImage", "Assign an image to the brush before opening Margin Editor."));
         return FReply::Handled();
     }
 
@@ -808,7 +800,7 @@ FReply FMarginCustomization::OnEditClicked()
         FSlateApplication::Get()
         .GetActiveTopLevelRegularWindow();
 
-    SNineSliceEditor::OpenEditorWindow(
+    SMarginEditor::OpenEditorWindow(
         *Brush,
         LeftHandle,
         TopHandle,

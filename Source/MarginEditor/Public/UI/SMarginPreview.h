@@ -7,10 +7,10 @@
 class SOverlay;
 class SSlider;
 
-class SNineSlicePreview : public SCompoundWidget
+class SMarginPreview : public SCompoundWidget
 {
 public:
-    SLATE_BEGIN_ARGS(SNineSlicePreview)
+    SLATE_BEGIN_ARGS(SMarginPreview)
     {
     }
 
@@ -84,10 +84,7 @@ protected:
         const FPointerEvent& MouseEvent
     ) override;
 
-    virtual FReply OnMouseButtonDown(
-        const FGeometry& MyGeometry,
-        const FPointerEvent& MouseEvent
-    ) override;
+    virtual void OnMouseCaptureLost(const FCaptureLostEvent& Event) override;
 
     virtual FReply OnMouseButtonUp(
         const FGeometry& MyGeometry,

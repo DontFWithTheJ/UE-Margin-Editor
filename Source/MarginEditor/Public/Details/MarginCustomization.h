@@ -52,6 +52,7 @@ private:
 		int32 PropertyIndex
 	) const;
 
+	float LimitSide(float Value, int32 Index) const;
 	void OnValueCommitted(
 		float NewValue,
 		ETextCommit::Type CommitType,

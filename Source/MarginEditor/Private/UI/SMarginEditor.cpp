@@ -1,4 +1,4 @@
-#include "UI/SNineSliceEditor.h"
+#include "UI/SMarginEditor.h"
 
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/Texture2D.h"
@@ -13,7 +13,7 @@
 #include "ScopedTransaction.h"
 #include "Styling/AppStyle.h"
 #include "Styling/CoreStyle.h"
-#include "UI/SNineSlicePreview.h"
+#include "UI/SMarginPreview.h"
 #include "Widgets/Colors/SColorBlock.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
@@ -30,8 +30,8 @@ namespace
 {
     TMap<TWeakPtr<IPropertyHandle>, TWeakPtr<SWindow>> OpenBrushWindows;
 
-    const TCHAR* NineSliceColorConfigSection =
-        TEXT("NineSliceEditor");
+    const TCHAR* MarginColorConfigSection =
+        TEXT("MarginEditor");
 
     const TCHAR* BackgroundColorConfigKey =
         TEXT("BackgroundColorPreset");
@@ -74,7 +74,7 @@ namespace
     }
 }
 
-void SNineSliceEditor::OpenEditorWindow(
+void SMarginEditor::OpenEditorWindow(
     const FSlateBrush& InBrush,
     const TSharedPtr<IPropertyHandle>& InLeftHandle,
     const TSharedPtr<IPropertyHandle>& InTopHandle,
@@ -98,8 +98,8 @@ void SNineSliceEditor::OpenEditorWindow(
         return;
     }
 
-    TSharedRef<SNineSliceEditor> Editor =
-        SNew(SNineSliceEditor)
+    TSharedRef<SMarginEditor> Editor =
+        SNew(SMarginEditor)
         .Brush(
             InBrush
         )
@@ -124,12 +124,14 @@ void SNineSliceEditor::OpenEditorWindow(
     TArray<UObject*> Owners;
     InLeftHandle->GetOuterObjects(Owners);
     const FText WindowTitle = Owners.Num() == 1 && IsValid(Owners[0])
-        ? FText::Format(NSLOCTEXT("NineSliceEditor", "BrushWindowTitle", "Nine-Slice Editor - {0}"), FText::FromString(Owners[0]->GetName()))
-        : NSLOCTEXT("NineSliceEditor", "WindowTitle", "Nine-Slice Editor");
+        ? FText::Format(NSLOCTEXT("MarginEditor", "BrushWindowTitle", "Margin Editor - {0}"), FText::FromString(Owners[0]->GetName()))
+        : NSLOCTEXT("MarginEditor", "WindowTitle", "Margin Editor");
 
     TSharedRef<SWindow> Window =
         SNew(SWindow)
         .Title(WindowTitle)
+        .MinWidth(960.0f)
+        .MinHeight(480.0f)
         .ClientSize(
             FVector2D(
                 1320.0f,
@@ -197,12 +199,13 @@ void SNineSliceEditor::OpenEditorWindow(
     }
 }
 
-void SNineSliceEditor::Construct(
+void SMarginEditor::Construct(
     const FArguments& InArgs
 )
 {
-    Brush =
-        InArgs._Brush;
+    Brush = InArgs._Brush;
+    Resource.Reset(Brush.GetResourceObject());
+    InitialSize = FVector2D(GetSourceWidth(), GetSourceHeight());
 
     PreviewPanelBrush =
         MakeUnique<FSlateRoundedBoxBrush>(
@@ -655,7 +658,7 @@ void SNineSliceEditor::Construct(
 
     SAssignNew(
         PreviewWidget,
-        SNineSlicePreview
+        SMarginPreview
     )
     .Brush(
         Brush
@@ -708,33 +711,8 @@ void SNineSliceEditor::Construct(
             TEXT("BoldFont")
         );
 
-    const FLinearColor ApplyTextColor(
-        1.0f,
-        0.12f,
-        0.12f,
-        1.0f
-    );
-
-    const FLinearColor ApplyButtonColor(
-        0.32f,
-        0.08f,
-        0.08f,
-        1.0f
-    );
-
-    const FLinearColor ApplyButtonHoveredColor(
-        0.46f,
-        0.10f,
-        0.10f,
-        1.0f
-    );
-
-    const FLinearColor ApplyButtonPressedColor(
-        0.24f,
-        0.05f,
-        0.05f,
-        1.0f
-    );
+    const FLinearColor ApplyTextColor = FLinearColor::White;
+    const FLinearColor ApplyButtonColor(0.04f, 0.28f, 0.72f, 1.0f);
 
     TSharedRef<SWidget> PreviewPanel =
         SNew(SBorder)
@@ -766,7 +744,7 @@ void SNineSliceEditor::Construct(
                     SNew(STextBlock)
                     .Text(
                         FText::FromString(
-                            TEXT("9-Slice Preview")
+                            TEXT("Margin Preview")
                         )
                     )
                     .Font(
@@ -774,7 +752,7 @@ void SNineSliceEditor::Construct(
                     )
                     .ColorAndOpacity(
                         this,
-                        &SNineSliceEditor::GetPreviewPanelTextColor
+                        &SMarginEditor::GetPreviewPanelTextColor
                     )
                 ]
 
@@ -790,7 +768,7 @@ void SNineSliceEditor::Construct(
                     )
                     .ForegroundColor(
                         this,
-                        &SNineSliceEditor::GetPreviewCloseButtonTextColor
+                        &SMarginEditor::GetPreviewCloseButtonTextColor
                     )
                     .ContentPadding(
                         FMargin(
@@ -798,9 +776,7 @@ void SNineSliceEditor::Construct(
                             2.0f
                         )
                     )
-                    .IsFocusable(
-                        false
-                    )
+                    .ToolTipText(FText::FromString(TEXT("Hide preview")))
                     [
                         SNew(SBox)
                         .HAlign(
@@ -821,13 +797,13 @@ void SNineSliceEditor::Construct(
                             )
                             .ColorAndOpacity(
                                 this,
-                                &SNineSliceEditor::GetPreviewCloseButtonTextColor
+                                &SMarginEditor::GetPreviewCloseButtonTextColor
                             )
                         ]
                     ]
                     .OnClicked(
                         this,
-                        &SNineSliceEditor::OnPreviewToggleClicked
+                        &SMarginEditor::OnPreviewToggleClicked
                     )
                 ]
             ]
@@ -857,6 +833,7 @@ void SNineSliceEditor::Construct(
         PreviewPanelContainer,
         SBox
     )
+    .Visibility(bPreviewPanelVisible ? EVisibility::Visible : EVisibility::Collapsed)
     .WidthOverride(
         PreviewPanelWidth
     )
@@ -906,7 +883,7 @@ void SNineSliceEditor::Construct(
                     )
                     .ColorAndOpacity(
                         this,
-                        &SNineSliceEditor::GetEditorTextColor
+                        &SMarginEditor::GetEditorTextColor
                     )
                 ]
 
@@ -921,7 +898,7 @@ void SNineSliceEditor::Construct(
                     )
                     .ForegroundColor(
                         this,
-                        &SNineSliceEditor::GetEditorTextColor
+                        &SMarginEditor::GetEditorTextColor
                     )
                     .ContentPadding(
                         FMargin(
@@ -1092,7 +1069,7 @@ void SNineSliceEditor::Construct(
                             )
                             .ColorAndOpacity(
                                 this,
-                                &SNineSliceEditor::GetEditorTextColor
+                                &SMarginEditor::GetEditorTextColor
                             )
                         ]
                     ]
@@ -1196,7 +1173,7 @@ void SNineSliceEditor::Construct(
                                             )
                                             .ForegroundColor(
                                                 this,
-                                                &SNineSliceEditor::GetZoomControlButtonTextColor
+                                                &SMarginEditor::GetZoomControlButtonTextColor
                                             )
                                             .ContentPadding(
                                                 FMargin(
@@ -1204,12 +1181,10 @@ void SNineSliceEditor::Construct(
                                                     1.0f
                                                 )
                                             )
-                                            .IsFocusable(
-                                                false
-                                            )
+                                            .ToolTipText(FText::FromString(TEXT("Zoom out")))
                                             .OnClicked(
                                                 this,
-                                                &SNineSliceEditor::OnZoomMinusClicked
+                                                &SMarginEditor::OnZoomMinusClicked
                                             )
                                             [
                                                 SNew(STextBlock)
@@ -1223,7 +1198,7 @@ void SNineSliceEditor::Construct(
                                                 )
                                                 .ColorAndOpacity(
                                                     this,
-                                                    &SNineSliceEditor::GetZoomControlButtonTextColor
+                                                    &SMarginEditor::GetZoomControlButtonTextColor
                                                 )
                                             ]
                                         ]
@@ -1243,7 +1218,7 @@ void SNineSliceEditor::Construct(
                                             SNew(SSlider)
                                             .Value(
                                                 this,
-                                                &SNineSliceEditor::GetZoomSliderValue
+                                                &SMarginEditor::GetZoomSliderValue
                                             )
                                             .MinValue(
                                                 0.0f
@@ -1256,15 +1231,15 @@ void SNineSliceEditor::Construct(
                                             )
                                             .SliderBarColor(
                                                 this,
-                                                &SNineSliceEditor::GetZoomSliderBarColor
+                                                &SMarginEditor::GetZoomSliderBarColor
                                             )
                                             .SliderHandleColor(
                                                 this,
-                                                &SNineSliceEditor::GetZoomSliderHandleColor
+                                                &SMarginEditor::GetZoomSliderHandleColor
                                             )
                                             .OnValueChanged(
                                                 this,
-                                                &SNineSliceEditor::OnZoomSliderChanged
+                                                &SMarginEditor::OnZoomSliderChanged
                                             )
                                         ]
 
@@ -1280,7 +1255,7 @@ void SNineSliceEditor::Construct(
                                             )
                                             .ForegroundColor(
                                                 this,
-                                                &SNineSliceEditor::GetZoomControlButtonTextColor
+                                                &SMarginEditor::GetZoomControlButtonTextColor
                                             )
                                             .ContentPadding(
                                                 FMargin(
@@ -1288,12 +1263,10 @@ void SNineSliceEditor::Construct(
                                                     1.0f
                                                 )
                                             )
-                                            .IsFocusable(
-                                                false
-                                            )
+                                            .ToolTipText(FText::FromString(TEXT("Zoom in")))
                                             .OnClicked(
                                                 this,
-                                                &SNineSliceEditor::OnZoomPlusClicked
+                                                &SMarginEditor::OnZoomPlusClicked
                                             )
                                             [
                                                 SNew(STextBlock)
@@ -1307,7 +1280,7 @@ void SNineSliceEditor::Construct(
                                                 )
                                                 .ColorAndOpacity(
                                                     this,
-                                                    &SNineSliceEditor::GetZoomControlButtonTextColor
+                                                    &SMarginEditor::GetZoomControlButtonTextColor
                                                 )
                                             ]
                                         ]
@@ -1325,7 +1298,7 @@ void SNineSliceEditor::Construct(
                                             SNew(STextBlock)
                                             .Text(
                                                 this,
-                                                &SNineSliceEditor::GetZoomText
+                                                &SMarginEditor::GetZoomText
                                             )
                                             .Font(
                                                 BoldFont
@@ -1338,7 +1311,7 @@ void SNineSliceEditor::Construct(
                                             )
                                             .ColorAndOpacity(
                                                 this,
-                                                &SNineSliceEditor::GetZoomControlTextColor
+                                                &SMarginEditor::GetZoomControlTextColor
                                             )
                                         ]
 
@@ -1354,7 +1327,7 @@ void SNineSliceEditor::Construct(
                                             )
                                             .ForegroundColor(
                                                 this,
-                                                &SNineSliceEditor::GetZoomControlButtonTextColor
+                                                &SMarginEditor::GetZoomControlButtonTextColor
                                             )
                                             .ContentPadding(
                                                 FMargin(
@@ -1362,12 +1335,10 @@ void SNineSliceEditor::Construct(
                                                     1.0f
                                                 )
                                             )
-                                            .IsFocusable(
-                                                false
-                                            )
+                                            .ToolTipText(FText::FromString(TEXT("Fit image to canvas")))
                                             .OnClicked(
                                                 this,
-                                                &SNineSliceEditor::OnZoomFitClicked
+                                                &SMarginEditor::OnZoomFitClicked
                                             )
                                             [
                                                 SNew(STextBlock)
@@ -1381,7 +1352,7 @@ void SNineSliceEditor::Construct(
                                                 )
                                                 .ColorAndOpacity(
                                                     this,
-                                                    &SNineSliceEditor::GetZoomControlButtonTextColor
+                                                    &SMarginEditor::GetZoomControlButtonTextColor
                                                 )
                                             ]
                                         ]
@@ -1402,6 +1373,10 @@ void SNineSliceEditor::Construct(
                             )
                             [
                                 SNew(SBox)
+                                .Visibility_Lambda([this]()
+                                {
+                                    return GetCanvasViewportWidth() >= 650.0f ? EVisibility::Visible : EVisibility::Collapsed;
+                                })
                                 .WidthOverride(
                                     170.0f
                                 )
@@ -1409,7 +1384,7 @@ void SNineSliceEditor::Construct(
                                     SNew(STextBlock)
                                     .Text(
                                         FText::FromString(
-                                            TEXT("Mouse Wheel - Zoom\nRMB - Move image")
+                                            TEXT("Wheel: zoom\nRight-drag: pan")
                                         )
                                     )
                                     .Font(
@@ -1423,7 +1398,7 @@ void SNineSliceEditor::Construct(
                                     )
                                     .ColorAndOpacity(
                                         this,
-                                        &SNineSliceEditor::GetEditorTextColor
+                                        &SMarginEditor::GetEditorTextColor
                                     )
                                 ]
                             ]
@@ -1484,7 +1459,7 @@ void SNineSliceEditor::Construct(
                         )
                         .ColorAndOpacity(
                             this,
-                            &SNineSliceEditor::GetEditorTextColor
+                            &SMarginEditor::GetEditorTextColor
                         )
                     ]
 
@@ -1496,7 +1471,7 @@ void SNineSliceEditor::Construct(
                         SNew(SNumericEntryBox<float>)
                         .Value(
                             this,
-                            &SNineSliceEditor::GetLeftValue
+                            &SMarginEditor::GetLeftValue
                         )
                         .MinValue(
                             0.0f
@@ -1569,11 +1544,11 @@ void SNineSliceEditor::Construct(
                         )
                         .OnValueChanged(
                             this,
-                            &SNineSliceEditor::OnLeftValueChanged
+                            &SMarginEditor::OnLeftValueChanged
                         )
                         .OnValueCommitted(
                             this,
-                            &SNineSliceEditor::OnLeftValueCommitted
+                            &SMarginEditor::OnLeftValueCommitted
                         )
                     ]
                 ]
@@ -1612,7 +1587,7 @@ void SNineSliceEditor::Construct(
                         )
                         .ColorAndOpacity(
                             this,
-                            &SNineSliceEditor::GetEditorTextColor
+                            &SMarginEditor::GetEditorTextColor
                         )
                     ]
 
@@ -1624,7 +1599,7 @@ void SNineSliceEditor::Construct(
                         SNew(SNumericEntryBox<float>)
                         .Value(
                             this,
-                            &SNineSliceEditor::GetTopValue
+                            &SMarginEditor::GetTopValue
                         )
                         .MinValue(
                             0.0f
@@ -1697,11 +1672,11 @@ void SNineSliceEditor::Construct(
                         )
                         .OnValueChanged(
                             this,
-                            &SNineSliceEditor::OnTopValueChanged
+                            &SMarginEditor::OnTopValueChanged
                         )
                         .OnValueCommitted(
                             this,
-                            &SNineSliceEditor::OnTopValueCommitted
+                            &SMarginEditor::OnTopValueCommitted
                         )
                     ]
                 ]
@@ -1740,7 +1715,7 @@ void SNineSliceEditor::Construct(
                         )
                         .ColorAndOpacity(
                             this,
-                            &SNineSliceEditor::GetEditorTextColor
+                            &SMarginEditor::GetEditorTextColor
                         )
                     ]
 
@@ -1752,7 +1727,7 @@ void SNineSliceEditor::Construct(
                         SNew(SNumericEntryBox<float>)
                         .Value(
                             this,
-                            &SNineSliceEditor::GetRightValue
+                            &SMarginEditor::GetRightValue
                         )
                         .MinValue(
                             0.0f
@@ -1825,11 +1800,11 @@ void SNineSliceEditor::Construct(
                         )
                         .OnValueChanged(
                             this,
-                            &SNineSliceEditor::OnRightValueChanged
+                            &SMarginEditor::OnRightValueChanged
                         )
                         .OnValueCommitted(
                             this,
-                            &SNineSliceEditor::OnRightValueCommitted
+                            &SMarginEditor::OnRightValueCommitted
                         )
                     ]
                 ]
@@ -1870,7 +1845,7 @@ void SNineSliceEditor::Construct(
                         )
                         .ColorAndOpacity(
                             this,
-                            &SNineSliceEditor::GetEditorTextColor
+                            &SMarginEditor::GetEditorTextColor
                         )
                     ]
 
@@ -1882,7 +1857,7 @@ void SNineSliceEditor::Construct(
                         SNew(SNumericEntryBox<float>)
                         .Value(
                             this,
-                            &SNineSliceEditor::GetBottomValue
+                            &SMarginEditor::GetBottomValue
                         )
                         .MinValue(
                             0.0f
@@ -1955,11 +1930,11 @@ void SNineSliceEditor::Construct(
                         )
                         .OnValueChanged(
                             this,
-                            &SNineSliceEditor::OnBottomValueChanged
+                            &SMarginEditor::OnBottomValueChanged
                         )
                         .OnValueCommitted(
                             this,
-                            &SNineSliceEditor::OnBottomValueCommitted
+                            &SMarginEditor::OnBottomValueCommitted
                         )
                     ]
                 ]
@@ -1987,7 +1962,7 @@ void SNineSliceEditor::Construct(
                     )
                     .ColorAndOpacity(
                         this,
-                        &SNineSliceEditor::GetEditorTextColor
+                        &SMarginEditor::GetEditorTextColor
                     )
                 ]
 
@@ -2011,7 +1986,7 @@ void SNineSliceEditor::Construct(
                         )
                         .ForegroundColor(
                             this,
-                            &SNineSliceEditor::GetEditorTextColor
+                            &SMarginEditor::GetEditorTextColor
                         )
                         .ContentPadding(
                             FMargin(
@@ -2053,27 +2028,27 @@ void SNineSliceEditor::Construct(
                                         )
                                         .ColorAndOpacity(
                                             this,
-                                            &SNineSliceEditor::GetEditorTextColor
+                                            &SMarginEditor::GetEditorTextColor
                                         )
                                     ];
                             }
                         )
                         .OnSelectionChanged(
                             this,
-                            &SNineSliceEditor::OnValueUnitChanged
+                            &SMarginEditor::OnValueUnitChanged
                         )
                         [
                             SNew(STextBlock)
                             .Text(
                                 this,
-                                &SNineSliceEditor::GetSelectedValueUnitText
+                                &SMarginEditor::GetSelectedValueUnitText
                             )
                             .Font(
                                 BoldFont
                             )
                             .ColorAndOpacity(
                                 this,
-                                &SNineSliceEditor::GetEditorTextColor
+                                &SMarginEditor::GetEditorTextColor
                             )
                         ]
                     ]
@@ -2094,7 +2069,7 @@ void SNineSliceEditor::Construct(
                     )
                     .ForegroundColor(
                         this,
-                        &SNineSliceEditor::GetZoomControlButtonTextColor
+                        &SMarginEditor::GetZoomControlButtonTextColor
                     )
                     .ContentPadding(
                         FMargin(
@@ -2106,19 +2081,19 @@ void SNineSliceEditor::Construct(
                         SNew(STextBlock)
                         .Text(
                             this,
-                            &SNineSliceEditor::GetPreviewToggleText
+                            &SMarginEditor::GetPreviewToggleText
                         )
                         .Font(
                             BoldFont
                         )
                         .ColorAndOpacity(
                             this,
-                            &SNineSliceEditor::GetZoomControlButtonTextColor
+                            &SMarginEditor::GetZoomControlButtonTextColor
                         )
                     ]
                     .OnClicked(
                         this,
-                        &SNineSliceEditor::OnPreviewToggleClicked
+                        &SMarginEditor::OnPreviewToggleClicked
                     )
                 ]
 
@@ -2137,7 +2112,7 @@ void SNineSliceEditor::Construct(
                     )
                     .ForegroundColor(
                         this,
-                        &SNineSliceEditor::GetZoomControlButtonTextColor
+                        &SMarginEditor::GetZoomControlButtonTextColor
                     )
                     .ContentPadding(
                         FMargin(
@@ -2157,12 +2132,12 @@ void SNineSliceEditor::Construct(
                         )
                         .ColorAndOpacity(
                             this,
-                            &SNineSliceEditor::GetZoomControlButtonTextColor
+                            &SMarginEditor::GetZoomControlButtonTextColor
                         )
                     ]
                     .OnClicked(
                         this,
-                        &SNineSliceEditor::OnCancelClicked
+                        &SMarginEditor::OnCancelClicked
                     )
                 ]
 
@@ -2207,7 +2182,7 @@ void SNineSliceEditor::Construct(
                     ]
                     .OnClicked(
                         this,
-                        &SNineSliceEditor::OnApplyClicked
+                        &SMarginEditor::OnApplyClicked
                     )
                 ]
 
@@ -2226,11 +2201,11 @@ void SNineSliceEditor::Construct(
                     SNew(SCheckBox)
                     .IsChecked(
                         this,
-                        &SNineSliceEditor::GetCloseWindowOnApplyState
+                        &SMarginEditor::GetCloseWindowOnApplyState
                     )
                     .OnCheckStateChanged(
                         this,
-                        &SNineSliceEditor::OnCloseWindowOnApplyChanged
+                        &SMarginEditor::OnCloseWindowOnApplyChanged
                     )
                     [
                         SNew(STextBlock)
@@ -2244,7 +2219,7 @@ void SNineSliceEditor::Construct(
                         )
                         .ColorAndOpacity(
                             this,
-                            &SNineSliceEditor::GetEditorTextColor
+                            &SMarginEditor::GetEditorTextColor
                         )
                     ]
                 ]
@@ -2323,16 +2298,23 @@ void SNineSliceEditor::Construct(
 
     UpdateThemeColors();
 
+    if (bPreviewPanelVisible) { StartPreviewTimer(); }
+}
+
+void SMarginEditor::StartPreviewTimer()
+{
+    if (bPreviewTimerActive) { return; }
+    bPreviewTimerActive = true;
     RegisterActiveTimer(
         0.0f,
         FWidgetActiveTimerDelegate::CreateSP(
             this,
-            &SNineSliceEditor::TickPreviewPanelAnimation
+            &SMarginEditor::TickPreviewPanelAnimation
         )
     );
 }
 
-FVector2D SNineSliceEditor::ComputeDesiredSize(
+FVector2D SMarginEditor::ComputeDesiredSize(
     float LayoutScaleMultiplier
 ) const
 {
@@ -2342,12 +2324,12 @@ FVector2D SNineSliceEditor::ComputeDesiredSize(
     );
 }
 
-bool SNineSliceEditor::HasResource() const
+bool SMarginEditor::HasResource() const
 {
-    return Brush.GetResourceObject() != nullptr;
+    return ::IsValid(Resource.Get());
 }
 
-float SNineSliceEditor::GetSourceWidth() const
+float SMarginEditor::GetSourceWidth() const
 {
     if (
         const UTexture2D* Texture =
@@ -2356,9 +2338,9 @@ float SNineSliceEditor::GetSourceWidth() const
             )
     )
     {
-        return static_cast<float>(
-            Texture->GetSizeX()
-        );
+        const FBox2f Region(Brush.GetUVRegion());
+        const float Span = Region.bIsValid ? Region.GetSize().X : 1.0f;
+        return FMath::Max(1.0f, Texture->GetSizeX() * Span);
     }
 
     if (Brush.ImageSize.X > 0.0f)
@@ -2369,7 +2351,7 @@ float SNineSliceEditor::GetSourceWidth() const
     return 256.0f;
 }
 
-float SNineSliceEditor::GetSourceHeight() const
+float SMarginEditor::GetSourceHeight() const
 {
     if (
         const UTexture2D* Texture =
@@ -2378,9 +2360,9 @@ float SNineSliceEditor::GetSourceHeight() const
             )
     )
     {
-        return static_cast<float>(
-            Texture->GetSizeY()
-        );
+        const FBox2f Region(Brush.GetUVRegion());
+        const float Span = Region.bIsValid ? Region.GetSize().Y : 1.0f;
+        return FMath::Max(1.0f, Texture->GetSizeY() * Span);
     }
 
     if (Brush.ImageSize.Y > 0.0f)
@@ -2391,8 +2373,8 @@ float SNineSliceEditor::GetSourceHeight() const
     return 256.0f;
 }
 
-SNineSliceEditor::FPreviewRect
-SNineSliceEditor::CalculateCanvasViewportRect(
+SMarginEditor::FPreviewRect
+SMarginEditor::CalculateCanvasViewportRect(
     const FVector2D& AvailableSize
 ) const
 {
@@ -2431,8 +2413,8 @@ SNineSliceEditor::CalculateCanvasViewportRect(
     };
 }
 
-SNineSliceEditor::FPreviewRect
-SNineSliceEditor::CalculatePreviewRect(
+SMarginEditor::FPreviewRect
+SMarginEditor::CalculatePreviewRect(
     const FVector2D& AvailableSize
 ) const
 {
@@ -2553,7 +2535,7 @@ SNineSliceEditor::CalculatePreviewRect(
     };
 }
 
-float SNineSliceEditor::GetCanvasViewportWidth() const
+float SMarginEditor::GetCanvasViewportWidth() const
 {
     const FVector2D WorkspaceSize =
         WorkspaceContainer.IsValid()
@@ -2570,7 +2552,7 @@ float SNineSliceEditor::GetCanvasViewportWidth() const
     );
 }
 
-void SNineSliceEditor::ClampCanvasPan(
+void SMarginEditor::ClampCanvasPan(
     const FVector2D& AvailableSize
 )
 {
@@ -2679,7 +2661,7 @@ void SNineSliceEditor::ClampCanvasPan(
         );
 }
 
-void SNineSliceEditor::SetCanvasZoom(
+void SMarginEditor::SetCanvasZoom(
     float NewZoom
 )
 {
@@ -2705,7 +2687,7 @@ void SNineSliceEditor::SetCanvasZoom(
     );
 }
 
-void SNineSliceEditor::SetCanvasZoomAtPosition(
+void SMarginEditor::SetCanvasZoomAtPosition(
     float NewZoom,
     const FVector2D& FocusPosition,
     const FVector2D& AvailableSize
@@ -2850,7 +2832,7 @@ void SNineSliceEditor::SetCanvasZoomAtPosition(
     );
 }
 
-void SNineSliceEditor::ResetCanvasZoom()
+void SMarginEditor::ResetCanvasZoom()
 {
     CanvasZoom =
         1.0f;
@@ -2867,7 +2849,7 @@ void SNineSliceEditor::ResetCanvasZoom()
     );
 }
 
-void SNineSliceEditor::ReadPropertyValues()
+void SMarginEditor::ReadPropertyValues()
 {
     LeftMargin = 0.0f;
     TopMargin = 0.0f;
@@ -2937,12 +2919,14 @@ void SNineSliceEditor::ReadPropertyValues()
     ClampMargins();
 }
 
-bool SNineSliceEditor::ApplyMargins()
+bool SMarginEditor::ApplyMargins()
 {
+    if (!LeftHandle.IsValid() || !LeftHandle->IsValidHandle()) { return false; }
+    if (!HasResource()) { return false; }
     const float Width = GetSourceWidth();
     const float Height = GetSourceHeight();
-    const TSharedPtr<IPropertyHandle> MarginHandle = LeftHandle.IsValid() ? LeftHandle->GetParentHandle() : nullptr;
-    if (Width <= 0 || Height <= 0 || !MarginHandle.IsValid() || !MarginHandle->IsValidHandle()
+    const TSharedPtr<IPropertyHandle> MarginHandle = LeftHandle->GetParentHandle();
+    if (Width <= 0 || Height <= 0 || FVector2D(Width, Height) != InitialSize || !MarginHandle.IsValid() || !MarginHandle->IsValidHandle()
         || !MarginHandle->IsEditable() || MarginHandle->GetNumPerObjectValues() != 1)
     {
         return false;
@@ -2952,13 +2936,36 @@ bool SNineSliceEditor::ApplyMargins()
     {
         return false;
     }
+    const TSharedPtr<IPropertyHandle> Parent = MarginHandle->GetParentHandle();
+    if (!Parent.IsValid() || !Parent->IsValidHandle()) { return false; }
+    const FStructProperty* BrushProperty = CastField<FStructProperty>(Parent->GetProperty());
+    if (!BrushProperty || BrushProperty->Struct != FSlateBrush::StaticStruct()) { return false; }
+
+    TArray<const void*> Values;
+    Parent->AccessRawData(Values);
+    if (Values.Num() != 1 || !Values[0]) { return false; }
+    const FSlateBrush& Current = *static_cast<const FSlateBrush*>(Values[0]);
+    if (Current.GetResourceObject() != Resource.Get() || !(Current.Margin == Brush.Margin)
+        || FBox2f(Current.GetUVRegion()) != FBox2f(Brush.GetUVRegion())) { return false; }
+
     const FMargin Value(LeftMargin / Width, TopMargin / Height, RightMargin / Width, BottomMargin / Height);
     FString Formatted;
     Property->Struct->ExportText(Formatted, &Value, &Value, nullptr, PPF_None, nullptr);
-    return MarginHandle->SetValueFromFormattedString(Formatted) == FPropertyAccess::Success;
+    if (MarginHandle->SetValueFromFormattedString(Formatted) != FPropertyAccess::Success) { return false; }
+    Brush.Margin = Value;
+    Values.Reset();
+    if (Parent->IsValidHandle())
+    {
+        Parent->AccessRawData(Values);
+        if (Values.Num() == 1 && Values[0])
+        {
+            Brush.Margin = static_cast<const FSlateBrush*>(Values[0])->Margin;
+        }
+    }
+    return true;
 }
 
-void SNineSliceEditor::ClampMargins()
+void SMarginEditor::ClampMargins()
 {
     const float SourceWidth =
         GetSourceWidth();
@@ -2978,33 +2985,10 @@ void SNineSliceEditor::ClampMargins()
             0.0f
         );
 
-    LeftMargin =
-        FMath::Clamp(
-            LeftMargin,
-            0.0f,
-            SourceWidth
-        );
-
-    RightMargin =
-        FMath::Clamp(
-            RightMargin,
-            0.0f,
-            SourceWidth
-        );
-
-    TopMargin =
-        FMath::Clamp(
-            TopMargin,
-            0.0f,
-            SourceHeight
-        );
-
-    BottomMargin =
-        FMath::Clamp(
-            BottomMargin,
-            0.0f,
-            SourceHeight
-        );
+    LeftMargin = FMath::Clamp(LeftMargin, 0.0f, MaximumHorizontalMargins);
+    RightMargin = FMath::Clamp(RightMargin, 0.0f, MaximumHorizontalMargins);
+    TopMargin = FMath::Clamp(TopMargin, 0.0f, MaximumVerticalMargins);
+    BottomMargin = FMath::Clamp(BottomMargin, 0.0f, MaximumVerticalMargins);
 
     if (
         LeftMargin +
@@ -3059,7 +3043,7 @@ void SNineSliceEditor::ClampMargins()
     }
 }
 
-float SNineSliceEditor::PixelToDisplay(
+float SMarginEditor::PixelToDisplay(
     float PixelValue,
     float SourceSize
 ) const
@@ -3091,7 +3075,7 @@ float SNineSliceEditor::PixelToDisplay(
     }
 }
 
-float SNineSliceEditor::DisplayToPixel(
+float SMarginEditor::DisplayToPixel(
     float DisplayValue,
     float SourceSize
 ) const
@@ -3118,7 +3102,7 @@ float SNineSliceEditor::DisplayToPixel(
     }
 }
 
-float SNineSliceEditor::GetDisplayDelta() const
+float SMarginEditor::GetDisplayDelta() const
 {
     switch (ValueUnit)
     {
@@ -3139,7 +3123,7 @@ float SNineSliceEditor::GetDisplayDelta() const
     }
 }
 
-float SNineSliceEditor::GetDisplayValueMax(
+float SMarginEditor::GetDisplayValueMax(
     float PixelMax,
     float SourceSize
 ) const
@@ -3177,33 +3161,33 @@ float SNineSliceEditor::GetDisplayValueMax(
     }
 }
 
-int32 SNineSliceEditor::GetMaxFractionalDigits() const
+int32 SMarginEditor::GetMaxFractionalDigits() const
 {
     switch (ValueUnit)
     {
         case EValueUnit::Normalized:
         {
-            return 4;
+            return 6;
         }
 
         case EValueUnit::Percentage:
         {
-            return 1;
+            return 3;
         }
 
         default:
         {
-            return 0;
+            return 2;
         }
     }
 }
 
-int32 SNineSliceEditor::GetMinFractionalDigits() const
+int32 SMarginEditor::GetMinFractionalDigits() const
 {
     return 0;
 }
 
-FText SNineSliceEditor::GetValueUnitText(
+FText SMarginEditor::GetValueUnitText(
     TSharedPtr<EValueUnit> Unit
 ) const
 {
@@ -3242,7 +3226,7 @@ FText SNineSliceEditor::GetValueUnitText(
     }
 }
 
-FText SNineSliceEditor::GetSelectedValueUnitText() const
+FText SMarginEditor::GetSelectedValueUnitText() const
 {
     switch (ValueUnit)
     {
@@ -3274,7 +3258,7 @@ FText SNineSliceEditor::GetSelectedValueUnitText() const
     }
 }
 
-void SNineSliceEditor::OnValueUnitChanged(
+void SMarginEditor::OnValueUnitChanged(
     TSharedPtr<EValueUnit> NewUnit,
     ESelectInfo::Type SelectInfo
 )
@@ -3314,7 +3298,7 @@ void SNineSliceEditor::OnValueUnitChanged(
     );
 }
 
-FText SNineSliceEditor::GetPreviewToggleText() const
+FText SMarginEditor::GetPreviewToggleText() const
 {
     return FText::FromString(
         bPreviewPanelVisible
@@ -3323,10 +3307,12 @@ FText SNineSliceEditor::GetPreviewToggleText() const
     );
 }
 
-FReply SNineSliceEditor::OnPreviewToggleClicked()
+FReply SMarginEditor::OnPreviewToggleClicked()
 {
     bPreviewPanelVisible =
         !bPreviewPanelVisible;
+    PreviewPanelContainer->SetVisibility(EVisibility::Visible);
+    StartPreviewTimer();
 
     SavePreviewPanelVisibleSetting();
 
@@ -3338,20 +3324,29 @@ FReply SNineSliceEditor::OnPreviewToggleClicked()
 }
 
 EActiveTimerReturnType
-SNineSliceEditor::TickPreviewPanelAnimation(
+SMarginEditor::TickPreviewPanelAnimation(
     double InCurrentTime,
     float InDeltaTime
 )
 {
     if (!PreviewPanelContainer.IsValid())
     {
-        return EActiveTimerReturnType::Continue;
+        bPreviewTimerActive = false;
+        return EActiveTimerReturnType::Stop;
     }
 
     const float TargetWidth =
         bPreviewPanelVisible
             ? PreviewPanelExpandedWidth
             : 0.0f;
+
+    if (PreviewPanelWidth == TargetWidth)
+    {
+        if (bPreviewPanelVisible) { return EActiveTimerReturnType::Continue; }
+        PreviewPanelContainer->SetVisibility(EVisibility::Collapsed);
+        bPreviewTimerActive = false;
+        return EActiveTimerReturnType::Stop;
+    }
 
     PreviewPanelWidth =
         FMath::FInterpConstantTo(
@@ -3390,18 +3385,12 @@ SNineSliceEditor::TickPreviewPanelAnimation(
     return EActiveTimerReturnType::Continue;
 }
 
-void SNineSliceEditor::UpdatePreviewWidget()
+void SMarginEditor::UpdatePreviewWidget()
 {
     if (!PreviewWidget.IsValid())
     {
         return;
     }
-
-    PreviewWidget->SetBrush(
-        Brush,
-        GetSourceWidth(),
-        GetSourceHeight()
-    );
 
     PreviewWidget->SetMargins(
         LeftMargin,
@@ -3411,7 +3400,7 @@ void SNineSliceEditor::UpdatePreviewWidget()
     );
 }
 
-void SNineSliceEditor::UpdateThemeColors()
+void SMarginEditor::UpdateThemeColors()
 {
     const float Luminance =
         BackgroundColor.R * 0.2126f +
@@ -3763,70 +3752,70 @@ void SNineSliceEditor::UpdateThemeColors()
     );
 }
 
-FSlateColor SNineSliceEditor::GetEditorTextColor() const
+FSlateColor SMarginEditor::GetEditorTextColor() const
 {
     return FSlateColor(
         EditorTextColor
     );
 }
 
-FSlateColor SNineSliceEditor::GetPreviewPanelTextColor() const
+FSlateColor SMarginEditor::GetPreviewPanelTextColor() const
 {
     return FSlateColor(
         PreviewPanelTextColor
     );
 }
 
-FSlateColor SNineSliceEditor::GetPreviewCloseButtonColor() const
+FSlateColor SMarginEditor::GetPreviewCloseButtonColor() const
 {
     return FSlateColor(
         PreviewCloseButtonColor
     );
 }
 
-FSlateColor SNineSliceEditor::GetPreviewCloseButtonTextColor() const
+FSlateColor SMarginEditor::GetPreviewCloseButtonTextColor() const
 {
     return FSlateColor(
         PreviewCloseButtonTextColor
     );
 }
 
-FSlateColor SNineSliceEditor::GetZoomControlTextColor() const
+FSlateColor SMarginEditor::GetZoomControlTextColor() const
 {
     return FSlateColor(
         ZoomControlTextColor
     );
 }
 
-FSlateColor SNineSliceEditor::GetZoomControlButtonColor() const
+FSlateColor SMarginEditor::GetZoomControlButtonColor() const
 {
     return FSlateColor(
         ZoomControlButtonColor
     );
 }
 
-FSlateColor SNineSliceEditor::GetZoomControlButtonTextColor() const
+FSlateColor SMarginEditor::GetZoomControlButtonTextColor() const
 {
     return FSlateColor(
         ZoomControlButtonTextColor
     );
 }
 
-FSlateColor SNineSliceEditor::GetZoomSliderBarColor() const
+FSlateColor SMarginEditor::GetZoomSliderBarColor() const
 {
     return FSlateColor(
         ZoomSliderBarColor
     );
 }
 
-FSlateColor SNineSliceEditor::GetZoomSliderHandleColor() const
+FSlateColor SMarginEditor::GetZoomSliderHandleColor() const
 {
     return FSlateColor(
         ZoomSliderHandleColor
     );
 }
 
-void SNineSliceEditor::ApplyColorPreset(
+void SMarginEditor::ApplyColorPreset(
     EColorSelector Selector,
     const TSharedPtr<FColorPreset>& Preset
 )
@@ -3900,7 +3889,7 @@ void SNineSliceEditor::ApplyColorPreset(
     }
 }
 
-void SNineSliceEditor::SaveColorPreset(
+void SMarginEditor::SaveColorPreset(
     EColorSelector Selector,
     const TSharedPtr<FColorPreset>& Preset
 )
@@ -3948,7 +3937,7 @@ void SNineSliceEditor::SaveColorPreset(
     }
 
     GConfig->SetString(
-        NineSliceColorConfigSection,
+        MarginColorConfigSection,
         Key,
         *Preset->Name.ToString(),
         GEditorPerProjectIni
@@ -3960,8 +3949,8 @@ void SNineSliceEditor::SaveColorPreset(
     );
 }
 
-TSharedPtr<SNineSliceEditor::FColorPreset>
-SNineSliceEditor::LoadColorPreset(
+TSharedPtr<SMarginEditor::FColorPreset>
+SMarginEditor::LoadColorPreset(
     EColorSelector Selector,
     const TArray<TSharedPtr<FColorPreset>>& Options
 ) const
@@ -4014,7 +4003,7 @@ SNineSliceEditor::LoadColorPreset(
 
     if (
         !GConfig->GetString(
-            NineSliceColorConfigSection,
+            MarginColorConfigSection,
             Key,
             SavedPresetName,
             GEditorPerProjectIni
@@ -4042,7 +4031,7 @@ SNineSliceEditor::LoadColorPreset(
     return Options[0];
 }
 
-void SNineSliceEditor::LoadCloseWindowOnApplySetting()
+void SMarginEditor::LoadCloseWindowOnApplySetting()
 {
     bCloseWindowOnApply =
         true;
@@ -4053,14 +4042,14 @@ void SNineSliceEditor::LoadCloseWindowOnApplySetting()
     }
 
     GConfig->GetBool(
-        NineSliceColorConfigSection,
+        MarginColorConfigSection,
         CloseWindowOnApplyConfigKey,
         bCloseWindowOnApply,
         GEditorPerProjectIni
     );
 }
 
-void SNineSliceEditor::SaveCloseWindowOnApplySetting()
+void SMarginEditor::SaveCloseWindowOnApplySetting()
 {
     if (!GConfig)
     {
@@ -4068,7 +4057,7 @@ void SNineSliceEditor::SaveCloseWindowOnApplySetting()
     }
 
     GConfig->SetBool(
-        NineSliceColorConfigSection,
+        MarginColorConfigSection,
         CloseWindowOnApplyConfigKey,
         bCloseWindowOnApply,
         GEditorPerProjectIni
@@ -4080,7 +4069,7 @@ void SNineSliceEditor::SaveCloseWindowOnApplySetting()
     );
 }
 
-void SNineSliceEditor::LoadPreviewPanelVisibleSetting()
+void SMarginEditor::LoadPreviewPanelVisibleSetting()
 {
     bPreviewPanelVisible =
         true;
@@ -4091,14 +4080,14 @@ void SNineSliceEditor::LoadPreviewPanelVisibleSetting()
     }
 
     GConfig->GetBool(
-        NineSliceColorConfigSection,
+        MarginColorConfigSection,
         PreviewPanelVisibleConfigKey,
         bPreviewPanelVisible,
         GEditorPerProjectIni
     );
 }
 
-void SNineSliceEditor::SavePreviewPanelVisibleSetting()
+void SMarginEditor::SavePreviewPanelVisibleSetting()
 {
     if (!GConfig)
     {
@@ -4106,7 +4095,7 @@ void SNineSliceEditor::SavePreviewPanelVisibleSetting()
     }
 
     GConfig->SetBool(
-        NineSliceColorConfigSection,
+        MarginColorConfigSection,
         PreviewPanelVisibleConfigKey,
         bPreviewPanelVisible,
         GEditorPerProjectIni
@@ -4118,7 +4107,7 @@ void SNineSliceEditor::SavePreviewPanelVisibleSetting()
     );
 }
 
-void SNineSliceEditor::OnCloseWindowOnApplyChanged(
+void SMarginEditor::OnCloseWindowOnApplyChanged(
     ECheckBoxState NewState
 )
 {
@@ -4130,14 +4119,14 @@ void SNineSliceEditor::OnCloseWindowOnApplyChanged(
 }
 
 ECheckBoxState
-SNineSliceEditor::GetCloseWindowOnApplyState() const
+SMarginEditor::GetCloseWindowOnApplyState() const
 {
     return bCloseWindowOnApply
         ? ECheckBoxState::Checked
         : ECheckBoxState::Unchecked;
 }
 
-float SNineSliceEditor::GetZoomSliderValue() const
+float SMarginEditor::GetZoomSliderValue() const
 {
     const float Range =
         CanvasZoomMax -
@@ -4159,7 +4148,7 @@ float SNineSliceEditor::GetZoomSliderValue() const
     );
 }
 
-void SNineSliceEditor::OnZoomSliderChanged(
+void SMarginEditor::OnZoomSliderChanged(
     float NewValue
 )
 {
@@ -4191,7 +4180,7 @@ void SNineSliceEditor::OnZoomSliderChanged(
     );
 }
 
-FText SNineSliceEditor::GetZoomText() const
+FText SMarginEditor::GetZoomText() const
 {
     return FText::FromString(
         FString::Printf(
@@ -4202,7 +4191,7 @@ FText SNineSliceEditor::GetZoomText() const
     );
 }
 
-FReply SNineSliceEditor::OnZoomMinusClicked()
+FReply SMarginEditor::OnZoomMinusClicked()
 {
     const FPreviewRect CanvasRect =
         CalculateCanvasViewportRect(
@@ -4224,7 +4213,7 @@ FReply SNineSliceEditor::OnZoomMinusClicked()
     return FReply::Handled();
 }
 
-FReply SNineSliceEditor::OnZoomPlusClicked()
+FReply SMarginEditor::OnZoomPlusClicked()
 {
     const FPreviewRect CanvasRect =
         CalculateCanvasViewportRect(
@@ -4246,14 +4235,14 @@ FReply SNineSliceEditor::OnZoomPlusClicked()
     return FReply::Handled();
 }
 
-FReply SNineSliceEditor::OnZoomFitClicked()
+FReply SMarginEditor::OnZoomFitClicked()
 {
     ResetCanvasZoom();
 
     return FReply::Handled();
 }
 
-FText SNineSliceEditor::GetSelectedColorPresetText(
+FText SMarginEditor::GetSelectedColorPresetText(
     EColorSelector Selector
 ) const
 {
@@ -4303,7 +4292,7 @@ FText SNineSliceEditor::GetSelectedColorPresetText(
     return (*SelectedPreset)->Name;
 }
 
-int32 SNineSliceEditor::OnPaint(
+int32 SMarginEditor::OnPaint(
     const FPaintArgs& Args,
     const FGeometry& AllottedGeometry,
     const FSlateRect& MyCullingRect,
@@ -4709,8 +4698,8 @@ int32 SNineSliceEditor::OnPaint(
     );
 }
 
-SNineSliceEditor::EHandle
-SNineSliceEditor::HitTestHandle(
+SMarginEditor::EHandle
+SMarginEditor::HitTestHandle(
     const FVector2D& LocalPosition,
     const FGeometry& Geometry
 ) const
@@ -4815,54 +4804,31 @@ SNineSliceEditor::HitTestHandle(
             PreviewRect.Size.X +
             HandleHitDistance;
 
-    if (
-        bInsideVerticalRange &&
-        FMath::Abs(
-            LocalPosition.X -
-            LeftX
-        ) <= HandleHitDistance
-    )
+    EHandle Closest = EHandle::None;
+    double Distance = HandleHitDistance;
+    auto Consider = [&](EHandle Handle, double Delta)
     {
-        return EHandle::Left;
-    }
-
-    if (
-        bInsideVerticalRange &&
-        FMath::Abs(
-            LocalPosition.X -
-            RightX
-        ) <= HandleHitDistance
-    )
+        const double Gap = FMath::Abs(Delta);
+        if (Gap <= Distance && (Closest == EHandle::None || Gap < Distance))
+        {
+            Closest = Handle;
+            Distance = Gap;
+        }
+    };
+    if (bInsideVerticalRange)
     {
-        return EHandle::Right;
+        Consider(EHandle::Left, LocalPosition.X - LeftX);
+        Consider(EHandle::Right, LocalPosition.X - RightX);
     }
-
-    if (
-        bInsideHorizontalRange &&
-        FMath::Abs(
-            LocalPosition.Y -
-            TopY
-        ) <= HandleHitDistance
-    )
+    if (bInsideHorizontalRange)
     {
-        return EHandle::Top;
+        Consider(EHandle::Top, LocalPosition.Y - TopY);
+        Consider(EHandle::Bottom, LocalPosition.Y - BottomY);
     }
-
-    if (
-        bInsideHorizontalRange &&
-        FMath::Abs(
-            LocalPosition.Y -
-            BottomY
-        ) <= HandleHitDistance
-    )
-    {
-        return EHandle::Bottom;
-    }
-
-    return EHandle::None;
+    return Closest;
 }
 
-void SNineSliceEditor::UpdateHoveredHandle(
+void SMarginEditor::UpdateHoveredHandle(
     const FVector2D& LocalPosition,
     const FGeometry& Geometry
 )
@@ -4878,7 +4844,7 @@ void SNineSliceEditor::UpdateHoveredHandle(
     );
 }
 
-void SNineSliceEditor::UpdateMarginsFromMouse(
+void SMarginEditor::UpdateMarginsFromMouse(
     const FVector2D& LocalPosition,
     const FPreviewRect& PreviewRect
 )
@@ -4996,11 +4962,12 @@ void SNineSliceEditor::UpdateMarginsFromMouse(
     );
 }
 
-FReply SNineSliceEditor::OnMouseButtonDown(
+FReply SMarginEditor::OnMouseButtonDown(
     const FGeometry& MyGeometry,
     const FPointerEvent& MouseEvent
 )
 {
+    if (bPanningCanvas || ActiveHandle != EHandle::None) { return FReply::Handled(); }
     if (
         MouseEvent.GetEffectingButton() ==
         EKeys::RightMouseButton
@@ -5104,14 +5071,16 @@ FReply SNineSliceEditor::OnMouseButtonDown(
         );
 }
 
-void SNineSliceEditor::OnMouseCaptureLost(const FCaptureLostEvent& Event)
+void SMarginEditor::OnMouseCaptureLost(const FCaptureLostEvent& Event)
 {
     ActiveHandle = EHandle::None;
     bPanningCanvas = false;
+    HoveredHandle = EHandle::None;
+    Invalidate(EInvalidateWidgetReason::Paint);
     SCompoundWidget::OnMouseCaptureLost(Event);
 }
 
-FReply SNineSliceEditor::OnMouseButtonUp(
+FReply SMarginEditor::OnMouseButtonUp(
     const FGeometry& MyGeometry,
     const FPointerEvent& MouseEvent
 )
@@ -5164,7 +5133,7 @@ FReply SNineSliceEditor::OnMouseButtonUp(
         .ReleaseMouseCapture();
 }
 
-FReply SNineSliceEditor::OnMouseMove(
+FReply SMarginEditor::OnMouseMove(
     const FGeometry& MyGeometry,
     const FPointerEvent& MouseEvent
 )
@@ -5224,11 +5193,12 @@ FReply SNineSliceEditor::OnMouseMove(
     );
 }
 
-FReply SNineSliceEditor::OnMouseWheel(
+FReply SMarginEditor::OnMouseWheel(
     const FGeometry& MyGeometry,
     const FPointerEvent& MouseEvent
 )
 {
+    if (bPanningCanvas || ActiveHandle != EHandle::None) { return FReply::Handled(); }
     const FVector2D LocalPosition =
         MyGeometry.AbsoluteToLocal(
             MouseEvent.GetScreenSpacePosition()
@@ -5288,7 +5258,7 @@ FReply SNineSliceEditor::OnMouseWheel(
 }
 
 TOptional<EMouseCursor::Type>
-SNineSliceEditor::GetCursor() const
+SMarginEditor::GetCursor() const
 {
     if (bPanningCanvas)
     {
@@ -5324,7 +5294,7 @@ SNineSliceEditor::GetCursor() const
 }
 
 TOptional<float>
-SNineSliceEditor::GetLeftValue() const
+SMarginEditor::GetLeftValue() const
 {
     return PixelToDisplay(
         LeftMargin,
@@ -5333,7 +5303,7 @@ SNineSliceEditor::GetLeftValue() const
 }
 
 TOptional<float>
-SNineSliceEditor::GetTopValue() const
+SMarginEditor::GetTopValue() const
 {
     return PixelToDisplay(
         TopMargin,
@@ -5342,7 +5312,7 @@ SNineSliceEditor::GetTopValue() const
 }
 
 TOptional<float>
-SNineSliceEditor::GetRightValue() const
+SMarginEditor::GetRightValue() const
 {
     return PixelToDisplay(
         RightMargin,
@@ -5351,7 +5321,7 @@ SNineSliceEditor::GetRightValue() const
 }
 
 TOptional<float>
-SNineSliceEditor::GetBottomValue() const
+SMarginEditor::GetBottomValue() const
 {
     return PixelToDisplay(
         BottomMargin,
@@ -5359,7 +5329,7 @@ SNineSliceEditor::GetBottomValue() const
     );
 }
 
-void SNineSliceEditor::SetLeftValue(
+void SMarginEditor::SetLeftValue(
     float NewValue
 )
 {
@@ -5384,7 +5354,7 @@ void SNineSliceEditor::SetLeftValue(
     );
 }
 
-void SNineSliceEditor::SetTopValue(
+void SMarginEditor::SetTopValue(
     float NewValue
 )
 {
@@ -5409,7 +5379,7 @@ void SNineSliceEditor::SetTopValue(
     );
 }
 
-void SNineSliceEditor::SetRightValue(
+void SMarginEditor::SetRightValue(
     float NewValue
 )
 {
@@ -5434,7 +5404,7 @@ void SNineSliceEditor::SetRightValue(
     );
 }
 
-void SNineSliceEditor::SetBottomValue(
+void SMarginEditor::SetBottomValue(
     float NewValue
 )
 {
@@ -5459,7 +5429,7 @@ void SNineSliceEditor::SetBottomValue(
     );
 }
 
-void SNineSliceEditor::OnLeftValueChanged(
+void SMarginEditor::OnLeftValueChanged(
     float NewValue
 )
 {
@@ -5468,7 +5438,7 @@ void SNineSliceEditor::OnLeftValueChanged(
     );
 }
 
-void SNineSliceEditor::OnTopValueChanged(
+void SMarginEditor::OnTopValueChanged(
     float NewValue
 )
 {
@@ -5477,7 +5447,7 @@ void SNineSliceEditor::OnTopValueChanged(
     );
 }
 
-void SNineSliceEditor::OnRightValueChanged(
+void SMarginEditor::OnRightValueChanged(
     float NewValue
 )
 {
@@ -5486,7 +5456,7 @@ void SNineSliceEditor::OnRightValueChanged(
     );
 }
 
-void SNineSliceEditor::OnBottomValueChanged(
+void SMarginEditor::OnBottomValueChanged(
     float NewValue
 )
 {
@@ -5495,7 +5465,7 @@ void SNineSliceEditor::OnBottomValueChanged(
     );
 }
 
-void SNineSliceEditor::OnLeftValueCommitted(
+void SMarginEditor::OnLeftValueCommitted(
     float NewValue,
     ETextCommit::Type CommitType
 )
@@ -5505,7 +5475,7 @@ void SNineSliceEditor::OnLeftValueCommitted(
     );
 }
 
-void SNineSliceEditor::OnTopValueCommitted(
+void SMarginEditor::OnTopValueCommitted(
     float NewValue,
     ETextCommit::Type CommitType
 )
@@ -5515,7 +5485,7 @@ void SNineSliceEditor::OnTopValueCommitted(
     );
 }
 
-void SNineSliceEditor::OnRightValueCommitted(
+void SMarginEditor::OnRightValueCommitted(
     float NewValue,
     ETextCommit::Type CommitType
 )
@@ -5525,7 +5495,7 @@ void SNineSliceEditor::OnRightValueCommitted(
     );
 }
 
-void SNineSliceEditor::OnBottomValueCommitted(
+void SMarginEditor::OnBottomValueCommitted(
     float NewValue,
     ETextCommit::Type CommitType
 )
@@ -5535,15 +5505,14 @@ void SNineSliceEditor::OnBottomValueCommitted(
     );
 }
 
-FReply SNineSliceEditor::OnApplyClicked()
+FReply SMarginEditor::OnApplyClicked()
 {
     if (!ApplyMargins())
     {
-        FMessageDialog::Open(EAppMsgType::Ok, NSLOCTEXT("NineSliceEditor", "ApplyFailed", "Could not apply margins. Check that the original brush is still editable."));
+        FMessageDialog::Open(EAppMsgType::Ok, NSLOCTEXT("MarginEditor", "ApplyFailed", "The brush changed or is no longer editable. Close this window and reopen Margin Editor from Details."));
         return FReply::Handled();
     }
     SaveCloseWindowOnApplySetting();
-    SavePreviewPanelVisibleSetting();
 
     if (bCloseWindowOnApply)
     {
@@ -5561,7 +5530,7 @@ FReply SNineSliceEditor::OnApplyClicked()
     return FReply::Handled();
 }
 
-FReply SNineSliceEditor::OnCancelClicked()
+FReply SMarginEditor::OnCancelClicked()
 {
     TSharedPtr<SWindow> Window =
         FSlateApplication::Get().FindWidgetWindow(

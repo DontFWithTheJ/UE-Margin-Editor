@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Styling/SlateBrush.h"
@@ -12,12 +13,12 @@
 class IPropertyHandle;
 class SBox;
 class SWindow;
-class SNineSlicePreview;
+class SMarginPreview;
 
-class SNineSliceEditor : public SCompoundWidget
+class SMarginEditor : public SCompoundWidget
 {
 public:
-    SLATE_BEGIN_ARGS(SNineSliceEditor)
+    SLATE_BEGIN_ARGS(SMarginEditor)
         : _Brush()
     {
     }
@@ -121,6 +122,10 @@ private:
             FLinearColor::Black;
     };
 
+    TStrongObjectPtr<UObject> Resource;
+    bool bPreviewTimerActive = false;
+    void StartPreviewTimer();
+    FVector2D InitialSize;
     FSlateBrush Brush;
 
     TUniquePtr<FSlateRoundedBoxBrush> PreviewPanelBrush;
@@ -139,7 +144,7 @@ private:
     TSharedPtr<IPropertyHandle> RightHandle;
     TSharedPtr<IPropertyHandle> BottomHandle;
 
-    TSharedPtr<SNineSlicePreview> PreviewWidget;
+    TSharedPtr<SMarginPreview> PreviewWidget;
     TSharedPtr<SBox> WorkspaceContainer;
     TSharedPtr<SBox> PreviewPanelContainer;
 

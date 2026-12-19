@@ -2,9 +2,9 @@
 
 using UnrealBuildTool;
 
-public class NineSliceEditor : ModuleRules
+public class MarginEditor : ModuleRules
 {
-	public NineSliceEditor(ReadOnlyTargetRules Target) : base(Target)
+	public MarginEditor(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
 		

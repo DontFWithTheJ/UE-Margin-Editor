@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#090b10">
-<meta name="description" content="NineSliceEditor documentation: installation, usage, controls, and optional developer instructions.">
-<title>NineSliceEditor Documentation</title>
+<meta name="description" content="MarginEditor documentation: installation, usage, controls, and optional developer instructions.">
+<title>Margin Editor Documentation</title>
+<link rel="icon" type="image/png" href="./Resources/Icon128.png">
 <style>
 :root{color-scheme:dark;--bg:#090b10;--surface:#0e1219;--raised:#141b26;--hover:#1b2634;--line:#273241;--text:#e8eef7;--muted:#99a7ba;--dim:#6f7e92;--accent:#91caff;--blue:#4ba3ff;--soft:rgba(75,163,255,.13);--head:70px;--side:250px}
 *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:calc(var(--head) + 12px)}body{margin:0;background:radial-gradient(ellipse 65% 33% at 50% -12%,rgba(53,111,171,.14),transparent 70%),var(--bg);color:var(--text);font:15px/1.75 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}a{color:var(--accent);text-decoration:none}a:hover{color:#d1e8ff}button,input{font:inherit;color:inherit}
@@ -20,16 +21,22 @@ main{min-width:0}.article{min-width:0;padding:6px 0 35px;color:#c7d0df;overflow-
 @media(max-width:880px){:root{--head:64px}.topbar-inner{padding:0 16px;gap:10px}.menu{display:inline-flex}.layout{display:block;max-width:800px;padding:22px 22px 60px}.sidebar{position:fixed;z-index:45;left:0;top:var(--head);bottom:0;width:min(310px,88vw);height:auto;max-height:none;overflow-y:auto;padding:22px 20px 28px;background:#0c1017;border-right:1px solid var(--line);box-shadow:16px 0 60px #0006;transform:translateX(-105%);transition:transform .22s ease}.nav-open .sidebar{transform:translateX(0)}.backdrop{display:block;position:fixed;z-index:40;inset:var(--head) 0 0;border:0;background:rgba(0,0,0,.62);opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s ease}.nav-open .backdrop{opacity:1;visibility:visible}.article h2{margin-top:43px;font-size:25px}}
 @media(max-width:540px){.topbar-inner{padding:0 11px;gap:8px}.brand-name{font-size:13px}.mark{grid-template-columns:repeat(3,4px);gap:2px;padding:7px;border-radius:9px}.mark i{width:4px;height:4px}.lang{padding:6px 8px;font-size:11px}.fab-link{padding:7px 9px;font-size:10px}.github{width:36px;height:36px;justify-content:center;padding:0;font-size:0}.github svg{width:17px;height:17px}.layout{padding:18px 16px 50px}.article{font-size:14px;line-height:1.75}.article>h1:first-child{font-size:33px}.article>h1:first-child+p{font-size:15px}.article h2{font-size:23px}.article h3{font-size:18px}.article pre{padding:13px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important}}
+[hidden]{display:none!important}.article{padding-bottom:clamp(5rem,65vh,45rem)}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0}
+:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.article a.screenshot{display:block;cursor:zoom-in}
+@media(max-width:880px){:root{--head:64px}body:not(.nav-open) .sidebar{visibility:hidden}}
 </style>
 </head>
 <body>
 <header class="topbar"><div class="topbar-inner">
 <button class="menu" id="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-<a class="brand" href="./" aria-label="NineSliceEditor documentation home"><span><span class="brand-name">Nine Slice Editor</span></span></a>
+<a class="brand" href="./" aria-label="MarginEditor documentation home"><span><span class="brand-name">Margin Editor</span></span></a>
 <div class="spacer"></div>
 <div class="langs" role="group" aria-label="Documentation language"><button class="lang" id="lang-en" type="button" aria-pressed="true">English</button><button class="lang" id="lang-ru" type="button" aria-pressed="false">Русский</button></div>
-<a class="fab-link" href="https://www.fab.com/" target="_blank" rel="noopener noreferrer">Get on Fab</a>
-<a class="github" href="https://github.com/DontFWithTheJ/NineSliceEditor" target="_blank" rel="noopener noreferrer" aria-label="Open GitHub repository"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.56.1.76-.24.76-.54v-2.08c-3.1.68-3.75-1.32-3.75-1.32-.5-1.29-1.24-1.63-1.24-1.63-1.01-.69.08-.68.08-.68 1.12.08 1.71 1.15 1.71 1.15 1 1.7 2.62 1.21 3.26.93.1-.72.39-1.21.71-1.49-2.47-.28-5.07-1.24-5.07-5.5 0-1.21.43-2.2 1.15-2.98-.12-.28-.5-1.41.11-2.94 0 0 .94-.3 3.05 1.14a10.6 10.6 0 0 1 5.56 0c2.12-1.44 3.05-1.14 3.05-1.14.61 1.53.23 2.66.12 2.94.71.78 1.14 1.77 1.14 2.98 0 4.27-2.61 5.21-5.1 5.49.4.35.76 1.02.76 2.06v3.07c0 .3.2.65.77.54A11.1 11.1 0 0 0 12 .9Z"/></svg><span>GitHub</span></a>
+
+<a class="github" href="https://github.com/DontFWithTheJ/UE-Margin-Editor" target="_blank" rel="noopener noreferrer" aria-label="Open GitHub repository"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.56.1.76-.24.76-.54v-2.08c-3.1.68-3.75-1.32-3.75-1.32-.5-1.29-1.24-1.63-1.24-1.63-1.01-.69.08-.68.08-.68 1.12.08 1.71 1.15 1.71 1.15 1 1.7 2.62 1.21 3.26.93.1-.72.39-1.21.71-1.49-2.47-.28-5.07-1.24-5.07-5.5 0-1.21.43-2.2 1.15-2.98-.12-.28-.5-1.41.11-2.94 0 0 .94-.3 3.05 1.14a10.6 10.6 0 0 1 5.56 0c2.12-1.44 3.05-1.14 3.05-1.14.61 1.53.23 2.66.12 2.94.71.78 1.14 1.77 1.14 2.98 0 4.27-2.61 5.21-5.1 5.49.4.35.76 1.02.76 2.06v3.07c0 .3.2.65.77.54A11.1 11.1 0 0 0 12 .9Z"/></svg><span>GitHub</span></a>
 </div></header>
 <button class="backdrop" id="backdrop" type="button" aria-label="Close navigation" aria-hidden="true"></button>
 <div class="layout">
@@ -37,19 +44,22 @@ main{min-width:0}.article{min-width:0;padding:6px 0 35px;color:#c7d0df;overflow-
 <label class="searchbox"><span class="hidden-accessible" id="search-label">Search sections</span><input class="search" id="nav-search" type="search" placeholder="Search sections..." autocomplete="off"></label>
 <nav id="side-nav"></nav>
 </aside>
-<main><article id="doc-content" class="article" aria-live="polite"><p>Loading documentation…</p></article><footer class="footer"><span id="footer-text">NineSliceEditor documentation</span><span> · </span><a href="https://github.com/DontFWithTheJ/NineSliceEditor" target="_blank" rel="noopener noreferrer">GitHub</a></footer></main>
+<main><article id="doc-content" class="article" aria-live="polite"><p>Loading documentation…</p></article><footer class="footer"><span id="footer-text">MarginEditor documentation</span><span> · </span><a href="https://github.com/DontFWithTheJ/UE-Margin-Editor" target="_blank" rel="noopener noreferrer">GitHub</a></footer></main>
 
 </div>
 <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js"></script>
 <script>
 const content=document.getElementById('doc-content'),sideNav=document.getElementById('side-nav'),search=document.getElementById('nav-search'),menu=document.getElementById('menu-toggle'),backdrop=document.getElementById('backdrop');
 const langButtons={en:document.getElementById('lang-en'),ru:document.getElementById('lang-ru')};
-const labels={en:{search:'Search sections...',searchLabel:'Search sections',footer:'NineSliceEditor documentation',loading:'Loading documentation…',failed:'Could not load documentation.'},ru:{search:'Поиск по разделам...',searchLabel:'Поиск по разделам',footer:'Документация NineSliceEditor',loading:'Загрузка документации…',failed:'Не удалось загрузить документацию.'}};
+const labels={en:{search:'Search sections...',searchLabel:'Search sections',footer:'MarginEditor documentation',loading:'Loading documentation…',failed:'Could not load the documentation page. Open the local README below.'},ru:{search:'Поиск по разделам...',searchLabel:'Поиск по разделам',footer:'Документация MarginEditor',loading:'Загрузка документации…',failed:'Не удалось загрузить страницу документации. Откройте локальный README по ссылке ниже.'}};
 const cache={};let language='en',headings=[],navItems=[];
-function slug(value){return value.toLocaleLowerCase().trim().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^\p{L}\p{N}_\s-]/gu,'').replace(/\s+/g,'-').replace(/-+/g,'-')}
-function closeMenu(){document.body.classList.remove('nav-open');menu.setAttribute('aria-expanded','false');menu.setAttribute('aria-label',language==='ru'?'Открыть навигацию':'Open navigation');backdrop.setAttribute('aria-hidden','true')}
-function toggleMenu(){const open=!document.body.classList.contains('nav-open');document.body.classList.toggle('nav-open',open);menu.setAttribute('aria-expanded',String(open));menu.setAttribute('aria-label',open?(language==='ru'?'Закрыть навигацию':'Close navigation'):(language==='ru'?'Открыть навигацию':'Open navigation'));backdrop.setAttribute('aria-hidden',String(!open))}
-function handleDocumentationImages(){content.querySelectorAll('img').forEach(img=>{img.addEventListener('error',()=>{if(img.dataset.failed)return;img.dataset.failed='true';const note=document.createElement('div');note.className='image-error';note.textContent=(img.alt||'Image')+' could not be loaded: '+img.getAttribute('src');img.replaceWith(note)},{once:true})})}
+function slug(value){return value.toLocaleLowerCase().trim().normalize('NFC').replace(/[\u0300-\u036f]/g,'').replace(/[^\p{L}\p{N}_\s-]/gu,'').replace(/\s+/g,'-').replace(/-+/g,'-')}
+function closeMenu(){
+  const sidebar=document.getElementById('sidebar');
+  if(matchMedia('(max-width: 880px)').matches&&sidebar.contains(document.activeElement))menu.focus();
+  document.body.classList.remove('nav-open');menu.setAttribute('aria-expanded','false');menu.setAttribute('aria-label',language==='ru'?'Открыть навигацию':'Open navigation');backdrop.setAttribute('aria-hidden','true')}
+function toggleMenu(){const open=!document.body.classList.contains('nav-open');document.body.classList.toggle('nav-open',open);menu.setAttribute('aria-expanded',String(open));menu.setAttribute('aria-label',open?(language==='ru'?'Закрыть навигацию':'Close navigation'):(language==='ru'?'Открыть навигацию':'Open navigation'));backdrop.setAttribute('aria-hidden',String(!open));if(open)search.focus()}
+function handleDocumentationImages(){content.querySelectorAll('img').forEach(img=>{img.addEventListener('error',()=>{if(img.dataset.failed)return;img.dataset.failed='true';const note=document.createElement('div');note.className='image-error';note.textContent=(language==='ru'?'Не удалось загрузить изображение: ':'Could not load image: ')+(img.alt||img.getAttribute('src'));img.replaceWith(note)},{once:true})})}
 function prepareContent(){
  const tocName=language==='ru'?'содержание':'contents';
  const allHeadings=Array.from(content.querySelectorAll('h2,h3'));
@@ -59,22 +69,92 @@ function prepareContent(){
 }
 let navigationTargetId=null;
 function setActiveNavigation(id){const heading=headings.find(item=>item.id===id);const parent=heading&&heading.tagName==='H3'?headings.slice(0,headings.indexOf(heading)+1).reverse().find(item=>item.tagName==='H2'):heading;navItems.forEach(item=>item.link.classList.toggle('active',item.heading.id===id||(item.heading.tagName==='H2'&&parent&&item.heading.id===parent.id)))}
-function finishNavigation(){if(!navigationTargetId)return;const target=document.getElementById(navigationTargetId);const headerHeight=document.querySelector('.topbar').getBoundingClientRect().height;if(target&&Math.abs(target.getBoundingClientRect().top-headerHeight-12)<=18){navigationTargetId=null;updateNav()}}
-function navigateToHeading(heading,link,event){event.preventDefault();closeMenu();if(location.hash!==link.hash)history.replaceState(null,'',link.hash);navigationTargetId=heading.id;setActiveNavigation(heading.id);const headerHeight=document.querySelector('.topbar').getBoundingClientRect().height;const offset=headerHeight+12;const currentTop=heading.getBoundingClientRect().top;const targetTop=Math.max(0,window.scrollY+currentTop-offset);const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;if(Math.abs(currentTop-offset)<=2){navigationTargetId=null;return}if(reduced){window.scrollTo({top:targetTop,behavior:'instant'});navigationTargetId=null;updateNav();return}window.scrollTo({top:targetTop,behavior:'smooth'})}
+function finishNavigation(){if(!navigationTargetId)return;const target=document.getElementById(navigationTargetId);const headerHeight=document.querySelector('.topbar').getBoundingClientRect().height;if(target&&(Math.abs(target.getBoundingClientRect().top-headerHeight-12)<=18||innerHeight+scrollY>=document.documentElement.scrollHeight-2)){navigationTargetId=null;updateNav()}}
+function navigateToHeading(heading,link,event){if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();closeMenu();if(location.hash!==link.hash)history.pushState(null,'',link.hash);navigationTargetId=heading.id;setActiveNavigation(heading.id);const headerHeight=document.querySelector('.topbar').getBoundingClientRect().height;const offset=headerHeight+12;const currentTop=heading.getBoundingClientRect().top;const targetTop=Math.max(0,window.scrollY+currentTop-offset);const reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;if(Math.abs(currentTop-offset)<=2){navigationTargetId=null;return}if(reduced){window.scrollTo({top:targetTop,behavior:'instant'});navigationTargetId=null;updateNav();return}window.scrollTo({top:targetTop,behavior:'smooth'})}
 function createLink(heading,level,klass='navlink'){const a=document.createElement('a');a.className=klass+(level===3?' level3':'');a.href='#'+heading.id;a.textContent=heading.textContent.trim();a.dataset.headingId=heading.id;a.dataset.search=a.textContent.toLocaleLowerCase();a.addEventListener('click',event=>navigateToHeading(heading,a,event));return a}
 function buildNav(){sideNav.replaceChildren();navItems=[];let group=null;headings.forEach(h=>{if(h.tagName==='H2'){group=document.createElement('div');group.className='navgroup';const a=createLink(h,2);group.append(a);sideNav.append(group);navItems.push({heading:h,link:a})}else if(group){const a=createLink(h,3);group.append(a);navItems.push({heading:h,link:a})}})}
-function currentHeading(){const threshold=document.querySelector('.topbar').getBoundingClientRect().height+34;let active=headings[0]||null;for(const h of headings){if(h.getBoundingClientRect().top<=threshold)active=h;else break}return active}
-function updateNav(){if(!headings.length)return;const current=currentHeading();const parent=current&&current.tagName==='H3'?headings.slice(0,headings.indexOf(current)+1).reverse().find(h=>h.tagName==='H2'):current;navItems.forEach(item=>item.link.classList.toggle('active',item.heading.id===(current&&current.id)||(item.heading.tagName==='H2'&&parent&&item.heading.id===parent.id)))}
+function currentHeading(){if(scrollY>0 && innerHeight+scrollY>=document.documentElement.scrollHeight-2)return headings.at(-1);const threshold=document.querySelector('.topbar').getBoundingClientRect().height+34;let active=headings[0]||null;for(const h of headings){if(h.getBoundingClientRect().top<=threshold)active=h;else break}return active}
+function updateNav(){if(!headings.length||navigationTargetId)return;const current=currentHeading();const parent=current&&current.tagName==='H3'?headings.slice(0,headings.indexOf(current)+1).reverse().find(h=>h.tagName==='H2'):current;navItems.forEach(item=>item.link.classList.toggle('active',item.heading.id===(current&&current.id)||(item.heading.tagName==='H2'&&parent&&item.heading.id===parent.id)))}
 function filterNav(){const q=search.value.trim().toLocaleLowerCase();let matches=0;sideNav.querySelectorAll('.navgroup').forEach(g=>{const links=Array.from(g.querySelectorAll('.navlink'));let n=0;links.forEach(a=>{a.hidden=!!q&&!a.dataset.search.includes(q);if(!a.hidden)n++});g.hidden=!n;matches+=n});let empty=sideNav.querySelector('.empty');if(q&&!matches){if(!empty){empty=document.createElement('p');empty.className='empty';sideNav.append(empty)}empty.textContent=language==='ru'?'Ничего не найдено.':'No matching sections.'}else if(empty)empty.remove()}
 async function showLanguage(next){
- language=next;document.documentElement.lang=language;try{localStorage.setItem('nineSliceDocsLanguage',language)}catch(e){}
+ language=next;document.documentElement.lang=language;try{localStorage.setItem('marginEditorDocsLanguage',language)}catch(e){}
  Object.entries(langButtons).forEach(([key,b])=>b.setAttribute('aria-pressed',String(key===language)));
  document.getElementById('search-label').textContent=labels[language].searchLabel;document.getElementById('footer-text').textContent=labels[language].footer;search.placeholder=labels[language].search;content.innerHTML='<p>'+labels[language].loading+'</p>';
- try{if(!cache[language]){const r=await fetch(language==='ru'?'./README.ru.md':'./README.md',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);cache[language]=await r.text()}if(!window.marked)throw new Error('Markdown renderer unavailable');content.innerHTML=window.marked.parse(cache[language]);prepareContent();handleDocumentationImages();buildNav();filterNav();window.scrollTo({top:0,behavior:'instant'});closeMenu();updateNav()}catch(e){content.innerHTML='<h1>NineSliceEditor</h1><p>'+labels[language].failed+'</p><p><a href="https://github.com/DontFWithTheJ/NineSliceEditor/blob/master/'+(language==='ru'?'README.ru.md':'README.md')+'">README on GitHub</a></p>';sideNav.replaceChildren()}
+ try{if(!cache[next]){const r=await fetch(next==='ru'?'./README.ru.md':'./README.md',{cache:'no-cache'});if(!r.ok)throw new Error('HTTP '+r.status);cache[next]=await r.text()}if(next!==language)return;if(!window.marked)throw new Error('Markdown renderer unavailable');content.innerHTML=window.marked.parse(cache[language]);prepareContent();handleDocumentationImages();prepareArticle();buildNav();filterNav();navigationTargetId=null;restoreSection();closeMenu();updateNav()}catch(e){content.innerHTML='<h1>Margin Editor</h1><p>'+labels[language].failed+'</p><p><a href="./'+(language==='ru'?'README.ru.md':'README.md')+'">README</a></p>';sideNav.replaceChildren()}
 }
-langButtons.en.addEventListener('click',()=>showLanguage('en'));langButtons.ru.addEventListener('click',()=>showLanguage('ru'));menu.addEventListener('click',toggleMenu);backdrop.addEventListener('click',closeMenu);search.addEventListener('input',filterNav);search.addEventListener('keydown',e=>{if(e.key==='Enter'){const a=sideNav.querySelector('.navlink:not([hidden])');if(a)a.click()}if(e.key==='Escape'){search.value='';filterNav();search.blur()}});
+
+function sectionId(hash){
+  try{return decodeURIComponent(hash.slice(1))}
+  catch{return ''}
+}
+
+function restoreSection(){
+  navigationTargetId=null;
+  const target=headings.find(heading=>heading.id===sectionId(location.hash));
+  const headerHeight=document.querySelector('header').getBoundingClientRect().height;
+  window.scrollTo({top:target?scrollY+target.getBoundingClientRect().top-headerHeight-12:0,behavior:'instant'});
+  updateNav();
+}
+
+function switchLanguage(next){
+  if(next===language)return;
+  const url=new URL(location.href);
+  url.searchParams.set('lang',next);
+  url.hash='';
+  history.pushState(null,'',url);
+  search.value='';
+  showLanguage(next);
+}
+
+function prepareArticle(){
+  const toc=[...content.querySelectorAll('h2')].find(heading=>heading.id==='contents'||heading.id==='содержание');
+  for(let element=toc;element;element=element.nextElementSibling){
+    if(element!==toc&&element.tagName==='H2')break;
+    element.hidden=true;
+  }
+  content.querySelectorAll('img').forEach(img=>{
+    if(img.closest('a'))return;
+    const link=document.createElement('a');
+    link.className='screenshot';
+    link.href=img.getAttribute('src');
+    link.target='_blank';
+    link.rel='noopener';
+    img.replaceWith(link);
+    link.append(img);
+  });
+}
+
+content.addEventListener('click',event=>{
+  const link=event.target.closest('a');
+  if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  const href=link.getAttribute('href');
+  if(href==='README.md'||href==='README.ru.md'){
+    event.preventDefault();
+    switchLanguage(href==='README.ru.md'?'ru':'en');
+    return;
+  }
+  const heading=href?.startsWith('#')&&headings.find(item=>item.id===sectionId(link.hash));
+  if(heading)navigateToHeading(heading,link,event);
+});
+
+let initialLanguage;
+function languageFromUrl(fallback){
+  const requested=new URL(location.href).searchParams.get('lang');
+  if(requested==='en'||requested==='ru')return requested;
+  if(location.hash)return /[а-яё]/i.test(sectionId(location.hash))?'ru':'en';
+  return fallback;
+}
+
+if('scrollRestoration' in history)history.scrollRestoration='manual';
+window.addEventListener('popstate',()=>{
+  const next=languageFromUrl(initialLanguage);
+  if(next!==language)showLanguage(next);
+  else restoreSection();
+});
+
+langButtons.en.addEventListener('click',()=>switchLanguage('en'));langButtons.ru.addEventListener('click',()=>switchLanguage('ru'));menu.addEventListener('click',toggleMenu);backdrop.addEventListener('click',closeMenu);search.addEventListener('input',filterNav);search.addEventListener('keydown',e=>{if(e.key==='Enter'){const a=sideNav.querySelector('.navlink:not([hidden])');if(a)a.click()}if(e.key==='Escape'){search.value='';filterNav();search.blur()}});
 window.addEventListener('scroll',updateNav,{passive:true});window.addEventListener('scrollend',finishNavigation);const cancelNavigation=()=>{if(navigationTargetId){navigationTargetId=null;updateNav()}};window.addEventListener('wheel',cancelNavigation,{passive:true});window.addEventListener('touchstart',cancelNavigation,{passive:true});window.addEventListener('resize',()=>{if(innerWidth>880)closeMenu()});document.addEventListener('keydown',e=>{if(['ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' '].includes(e.key))cancelNavigation();if(e.key==='Escape')closeMenu()});
-let preferred='en';try{preferred=localStorage.getItem('nineSliceDocsLanguage')||'en'}catch(e){}showLanguage(preferred==='ru'?'ru':'en');
+let preferred='en';try{preferred=localStorage.getItem('marginEditorDocsLanguage')||'en'}catch(e){}initialLanguage=languageFromUrl(preferred==='ru'?'ru':'en');showLanguage(initialLanguage);
 </script>
 </body>
 </html>

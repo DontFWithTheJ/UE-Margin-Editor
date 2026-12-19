@@ -1,0 +1,24 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Margin Editor",
+	"Description": "Edit Slate Brush 9-slice margins on the source texture and preview them at different sizes.",
+	"Category": "UI",
+	"CreatedBy": "Non Sequitur",
+	"CreatedByURL": "https://showcase.non-sequitur.workers.dev",
+	"DocsURL": "https://dontfwiththej.github.io/UE-Margin-Editor/",
+	"MarketplaceURL": "",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "MarginEditor",
+			"Type": "Editor",
+			"LoadingPhase": "PostEngineInit"
+		}
+	],
+	"SupportURL": ""
+}

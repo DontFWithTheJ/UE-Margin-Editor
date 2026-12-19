@@ -1,4 +1,4 @@
-﻿#include "NineSliceEditor.h"
+﻿#include "MarginEditor.h"
 
 #include "Details/MarginCustomization.h"
 
@@ -22,7 +22,7 @@ namespace
     };
 }
 
-void FNineSliceEditor::StartupModule()
+void FMarginEditor::StartupModule()
 {
     FPropertyEditorModule& PropertyEditorModule =
         FModuleManager::LoadModuleChecked<FPropertyEditorModule>(
@@ -41,7 +41,7 @@ void FNineSliceEditor::StartupModule()
     PropertyEditorModule.NotifyCustomizationModuleChanged();
 }
 
-void FNineSliceEditor::ShutdownModule()
+void FMarginEditor::ShutdownModule()
 {
     if (!FModuleManager::Get().IsModuleLoaded("PropertyEditor"))
     {
@@ -60,4 +60,4 @@ void FNineSliceEditor::ShutdownModule()
     PropertyEditorModule.NotifyCustomizationModuleChanged();
 }
 
-IMPLEMENT_MODULE(FNineSliceEditor, NineSliceEditor)
+IMPLEMENT_MODULE(FMarginEditor, MarginEditor)

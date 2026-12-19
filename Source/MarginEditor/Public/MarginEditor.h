@@ -2,7 +2,7 @@
 
 #include "Modules/ModuleManager.h"
 
-class FNineSliceEditor : public IModuleInterface
+class FMarginEditor : public IModuleInterface
 {
 public:
     virtual void StartupModule() override;

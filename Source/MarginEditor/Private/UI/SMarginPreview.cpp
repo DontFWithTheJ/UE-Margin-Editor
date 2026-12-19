@@ -1,4 +1,4 @@
-#include "UI/SNineSlicePreview.h"
+#include "UI/SMarginPreview.h"
 
 #include "Brushes/SlateColorBrush.h"
 #include "Input/Events.h"
@@ -31,7 +31,7 @@ const TCHAR* CardTitles[] =
 constexpr float AnimationViewportRatio = 0.78f;
 }
 
-void SNineSlicePreview::Construct(
+void SMarginPreview::Construct(
     const FArguments& InArgs
 )
 {
@@ -197,7 +197,7 @@ void SNineSlicePreview::Construct(
             )
             .OnValueChanged(
                 this,
-                &SNineSlicePreview::OnCardScaleChanged,
+                &SMarginPreview::OnCardScaleChanged,
                 CurrentCardIndex
             );
 
@@ -267,7 +267,7 @@ void SNineSlicePreview::Construct(
                     )
                     .Text(
                         this,
-                        &SNineSlicePreview::GetCardScaleText,
+                        &SMarginPreview::GetCardScaleText,
                         CurrentCardIndex
                     )
                     .ColorAndOpacity_Lambda(
@@ -311,7 +311,7 @@ void SNineSlicePreview::Construct(
     ];
 }
 
-void SNineSlicePreview::SetBrush(
+void SMarginPreview::SetBrush(
     const FSlateBrush& InBrush,
     const float InSourceWidth,
     const float InSourceHeight
@@ -336,7 +336,7 @@ void SNineSlicePreview::SetBrush(
     );
 }
 
-void SNineSlicePreview::SetMargins(
+void SMarginPreview::SetMargins(
     const float InLeft,
     const float InTop,
     const float InRight,
@@ -372,7 +372,7 @@ void SNineSlicePreview::SetMargins(
     );
 }
 
-void SNineSlicePreview::SetColors(
+void SMarginPreview::SetColors(
     const FLinearColor& InCardColor,
     const FLinearColor& InTextColor
 )
@@ -412,7 +412,7 @@ void SNineSlicePreview::SetColors(
     );
 }
 
-FVector2D SNineSlicePreview::ComputeDesiredSize(
+FVector2D SMarginPreview::ComputeDesiredSize(
     const float LayoutScaleMultiplier
 ) const
 {
@@ -422,7 +422,7 @@ FVector2D SNineSlicePreview::ComputeDesiredSize(
     );
 }
 
-void SNineSlicePreview::Tick(
+void SMarginPreview::Tick(
     const FGeometry& AllottedGeometry,
     const double InCurrentTime,
     const float InDeltaTime
@@ -477,7 +477,7 @@ void SNineSlicePreview::Tick(
     );
 }
 
-int32 SNineSlicePreview::OnPaint(
+int32 SMarginPreview::OnPaint(
     const FPaintArgs& Args,
     const FGeometry& AllottedGeometry,
     const FSlateRect& MyCullingRect,
@@ -578,7 +578,7 @@ int32 SNineSlicePreview::OnPaint(
     );
 }
 
-FReply SNineSlicePreview::OnPreviewMouseButtonDown(
+FReply SMarginPreview::OnPreviewMouseButtonDown(
     const FGeometry& MyGeometry,
     const FPointerEvent& MouseEvent
 )
@@ -658,92 +658,13 @@ FReply SNineSlicePreview::OnPreviewMouseButtonDown(
         );
 }
 
-FReply SNineSlicePreview::OnMouseButtonDown(
-    const FGeometry& MyGeometry,
-    const FPointerEvent& MouseEvent
-)
+void SMarginPreview::OnMouseCaptureLost(const FCaptureLostEvent& Event)
 {
-    if (
-        MouseEvent.GetEffectingButton() !=
-        EKeys::RightMouseButton
-    )
-    {
-        return SCompoundWidget::OnMouseButtonDown(
-            MyGeometry,
-            MouseEvent
-        );
-    }
-
-    if (ActivePanCard != INDEX_NONE)
-    {
-        return FReply::Handled();
-    }
-
-    const FVector2D LocalPosition =
-        MyGeometry.AbsoluteToLocal(
-            MouseEvent.GetScreenSpacePosition()
-        );
-
-    const int32 CardIndex =
-        HitTestCard(
-            LocalPosition,
-            MyGeometry
-        );
-
-    if (CardIndex == INDEX_NONE)
-    {
-        return SCompoundWidget::OnMouseButtonDown(
-            MyGeometry,
-            MouseEvent
-        );
-    }
-
-    const FPreviewRect ViewportRect =
-        GetCardViewportRect(
-            CardIndex,
-            MyGeometry
-        );
-
-    const FBox2D ViewportBounds(
-        ViewportRect.Position,
-        ViewportRect.Position +
-        ViewportRect.Size
-    );
-
-    if (
-        !ViewportBounds.IsInside(
-            LocalPosition
-        )
-    )
-    {
-        return SCompoundWidget::OnMouseButtonDown(
-            MyGeometry,
-            MouseEvent
-        );
-    }
-
-    ActivePanCard =
-        CardIndex;
-
-    PanStartMousePositions[
-        CardIndex
-    ] =
-        LocalPosition;
-
-    PanStartOffsets[
-        CardIndex
-    ] =
-        CardPanOffsets[
-            CardIndex
-        ];
-
-    return FReply::Handled()
-        .CaptureMouse(
-            AsShared()
-        );
+    ActivePanCard = INDEX_NONE;
+    SCompoundWidget::OnMouseCaptureLost(Event);
 }
 
-FReply SNineSlicePreview::OnMouseButtonUp(
+FReply SMarginPreview::OnMouseButtonUp(
     const FGeometry& MyGeometry,
     const FPointerEvent& MouseEvent
 )
@@ -774,7 +695,7 @@ FReply SNineSlicePreview::OnMouseButtonUp(
     );
 }
 
-FReply SNineSlicePreview::OnMouseMove(
+FReply SMarginPreview::OnMouseMove(
     const FGeometry& MyGeometry,
     const FPointerEvent& MouseEvent
 )
@@ -832,7 +753,7 @@ FReply SNineSlicePreview::OnMouseMove(
     return FReply::Handled();
 }
 
-FReply SNineSlicePreview::OnMouseWheel(
+FReply SMarginPreview::OnMouseWheel(
     const FGeometry& MyGeometry,
     const FPointerEvent& MouseEvent
 )
@@ -917,7 +838,7 @@ FReply SNineSlicePreview::OnMouseWheel(
 }
 
 TOptional<EMouseCursor::Type>
-SNineSlicePreview::GetCursor() const
+SMarginPreview::GetCursor() const
 {
     if (ActivePanCard != INDEX_NONE)
     {
@@ -927,8 +848,8 @@ SNineSlicePreview::GetCursor() const
     return EMouseCursor::Default;
 }
 
-SNineSlicePreview::FPreviewRect
-SNineSlicePreview::GetCardWidgetRect(
+SMarginPreview::FPreviewRect
+SMarginPreview::GetCardWidgetRect(
     const int32 CardIndex,
     const FGeometry& ParentGeometry
 ) const
@@ -985,8 +906,8 @@ SNineSlicePreview::GetCardWidgetRect(
     return Result;
 }
 
-SNineSlicePreview::FPreviewRect
-SNineSlicePreview::GetCardViewportRect(
+SMarginPreview::FPreviewRect
+SMarginPreview::GetCardViewportRect(
     const int32 CardIndex,
     const FGeometry& ParentGeometry
 ) const
@@ -1026,7 +947,7 @@ SNineSlicePreview::GetCardViewportRect(
     return Result;
 }
 
-FVector2D SNineSlicePreview::GetSourceSize() const
+FVector2D SMarginPreview::GetSourceSize() const
 {
     return FVector2D(
         FMath::Max(
@@ -1040,104 +961,16 @@ FVector2D SNineSlicePreview::GetSourceSize() const
     );
 }
 
-FMargin SNineSlicePreview::GetEffectiveMargin() const
+FMargin SMarginPreview::GetEffectiveMargin() const
 {
     const FVector2D SourceSize =
         GetSourceSize();
 
-    float Left =
-        LeftMargin;
-
-    float Top =
-        TopMargin;
-
-    float Right =
-        RightMargin;
-
-    float Bottom =
-        BottomMargin;
-
-    if (
-        Left > 1.0f ||
-        Top > 1.0f ||
-        Right > 1.0f ||
-        Bottom > 1.0f
-    )
-    {
-        Left /=
-            SourceSize.X;
-
-        Right /=
-            SourceSize.X;
-
-        Top /=
-            SourceSize.Y;
-
-        Bottom /=
-            SourceSize.Y;
-    }
-
-    Left =
-        FMath::Clamp(
-            Left,
-            0.0f,
-            1.0f
-        );
-
-    Top =
-        FMath::Clamp(
-            Top,
-            0.0f,
-            1.0f
-        );
-
-    Right =
-        FMath::Clamp(
-            Right,
-            0.0f,
-            1.0f
-        );
-
-    Bottom =
-        FMath::Clamp(
-            Bottom,
-            0.0f,
-            1.0f
-        );
-
-    if (Left + Right >= 1.0f)
-    {
-        const float Sum =
-            Left +
-            Right;
-
-        Left =
-            Left /
-            Sum *
-            0.98f;
-
-        Right =
-            Right /
-            Sum *
-            0.98f;
-    }
-
-    if (Top + Bottom >= 1.0f)
-    {
-        const float Sum =
-            Top +
-            Bottom;
-
-        Top =
-            Top /
-            Sum *
-            0.98f;
-
-        Bottom =
-            Bottom /
-            Sum *
-            0.98f;
-    }
+    // The editor always supplies source pixels, including subpixel values.
+    const float Left = LeftMargin / SourceSize.X;
+    const float Right = RightMargin / SourceSize.X;
+    const float Top = TopMargin / SourceSize.Y;
+    const float Bottom = BottomMargin / SourceSize.Y;
 
     return FMargin(
         Left,
@@ -1147,7 +980,7 @@ FMargin SNineSlicePreview::GetEffectiveMargin() const
     );
 }
 
-void SNineSlicePreview::GetSourceMargins(
+void SMarginPreview::GetSourceMargins(
     FVector2D& OutTopLeft,
     FVector2D& OutBottomRight
 ) const
@@ -1177,7 +1010,7 @@ void SNineSlicePreview::GetSourceMargins(
         );
 }
 
-float SNineSlicePreview::CalculateAnimationMaximum(
+float SMarginPreview::CalculateAnimationMaximum(
     const int32 CardIndex
 ) const
 {
@@ -1187,7 +1020,7 @@ float SNineSlicePreview::CalculateAnimationMaximum(
     );
 }
 
-float SNineSlicePreview::CalculateBaseScale(
+float SMarginPreview::CalculateBaseScale(
     const int32 CardIndex,
     const FVector2D& ViewportSize
 ) const
@@ -1321,7 +1154,7 @@ float SNineSlicePreview::CalculateBaseScale(
     );
 }
 
-FVector2D SNineSlicePreview::CalculateMaximumAnimatedImageSize(
+FVector2D SMarginPreview::CalculateMaximumAnimatedImageSize(
     const int32 CardIndex,
     const FVector2D& ViewportSize
 ) const
@@ -1437,7 +1270,7 @@ FVector2D SNineSlicePreview::CalculateMaximumAnimatedImageSize(
     );
 }
 
-FVector2D SNineSlicePreview::CalculateCardImageSize(
+FVector2D SMarginPreview::CalculateCardImageSize(
     const int32 CardIndex,
     const FVector2D& ViewportSize
 ) const
@@ -1560,8 +1393,8 @@ FVector2D SNineSlicePreview::CalculateCardImageSize(
     );
 }
 
-SNineSlicePreview::FPreviewRect
-SNineSlicePreview::CalculateCardImageRect(
+SMarginPreview::FPreviewRect
+SMarginPreview::CalculateCardImageRect(
     const int32 CardIndex,
     const FVector2D& ViewportSize
 ) const
@@ -1601,7 +1434,7 @@ SNineSlicePreview::CalculateCardImageRect(
     return Result;
 }
 
-void SNineSlicePreview::BuildSlices(
+void SMarginPreview::BuildSlices(
     const int32 CardIndex,
     const FVector2D& ViewportSize,
     TArray<FSliceData, TInlineAllocator<9>>& OutSlices
@@ -2072,7 +1905,7 @@ void SNineSlicePreview::BuildSlices(
     );
 }
 
-void SNineSlicePreview::DrawSlice(
+void SMarginPreview::DrawSlice(
     const FSliceData& Slice,
     const FGeometry& AllottedGeometry,
     const FVector2D& ViewportPosition,
@@ -2101,9 +1934,19 @@ void SNineSlicePreview::DrawSlice(
     SliceBrush.ImageSize =
         Slice.Size;
 
-    SliceBrush.SetUVRegion(
-        Slice.UV
-    );
+    SliceBrush.Tiling = ESlateBrushTileType::NoTile;
+    SliceBrush.Mirroring = ESlateBrushMirrorType::NoMirror;
+    const FBox2f Region(Brush.GetUVRegion());
+    if (Region.bIsValid)
+    {
+        const auto Span = Region.GetSize();
+        SliceBrush.SetUVRegion(FBox2f(Region.Min + FVector2f(Slice.UV.Min) * Span,
+            Region.Min + FVector2f(Slice.UV.Max) * Span));
+    }
+    else
+    {
+        SliceBrush.SetUVRegion(Slice.UV);
+    }
 
     const FPaintGeometry PaintGeometry =
         AllottedGeometry.ToPaintGeometry(
@@ -2126,7 +1969,7 @@ void SNineSlicePreview::DrawSlice(
     );
 }
 
-void SNineSlicePreview::DrawCardImage(
+void SMarginPreview::DrawCardImage(
     const int32 CardIndex,
     const FGeometry& AllottedGeometry,
     const FPreviewRect& ViewportRect,
@@ -2175,7 +2018,7 @@ void SNineSlicePreview::DrawCardImage(
     }
 }
 
-void SNineSlicePreview::ClampCardPan(
+void SMarginPreview::ClampCardPan(
     const int32 CardIndex,
     const FVector2D& ViewportSize
 )
@@ -2247,7 +2090,7 @@ void SNineSlicePreview::ClampCardPan(
     }
 }
 
-void SNineSlicePreview::SetCardScaleAtPosition(
+void SMarginPreview::SetCardScaleAtPosition(
     const int32 CardIndex,
     const float NewScale,
     const FVector2D& FocusPosition,
@@ -2340,7 +2183,7 @@ void SNineSlicePreview::SetCardScaleAtPosition(
     );
 }
 
-int32 SNineSlicePreview::HitTestCard(
+int32 SMarginPreview::HitTestCard(
     const FVector2D& LocalPosition,
     const FGeometry& Geometry
 ) const
@@ -2374,7 +2217,7 @@ int32 SNineSlicePreview::HitTestCard(
     return INDEX_NONE;
 }
 
-float SNineSlicePreview::GetCardScaleSliderValue(
+float SMarginPreview::GetCardScaleSliderValue(
     const int32 CardIndex
 ) const
 {
@@ -2412,7 +2255,7 @@ float SNineSlicePreview::GetCardScaleSliderValue(
     );
 }
 
-void SNineSlicePreview::OnCardScaleChanged(
+void SMarginPreview::OnCardScaleChanged(
     const float NewValue,
     const int32 CardIndex
 )
@@ -2452,7 +2295,7 @@ void SNineSlicePreview::OnCardScaleChanged(
     );
 }
 
-FText SNineSlicePreview::GetCardScaleText(
+FText SMarginPreview::GetCardScaleText(
     const int32 CardIndex
 ) const
 {
@@ -2473,7 +2316,7 @@ FText SNineSlicePreview::GetCardScaleText(
     );
 }
 
-void SNineSlicePreview::ResetCardView(
+void SMarginPreview::ResetCardView(
     const int32 CardIndex
 )
 {
@@ -2508,7 +2351,7 @@ void SNineSlicePreview::ResetCardView(
     );
 }
 
-void SNineSlicePreview::LoadCardScaleSettings()
+void SMarginPreview::LoadCardScaleSettings()
 {
     if (!GConfig)
     {
@@ -2526,7 +2369,7 @@ void SNineSlicePreview::LoadCardScaleSettings()
 
         if (
             GConfig->GetFloat(
-                TEXT("NineSlicePreview"),
+                TEXT("MarginPreview"),
                 CardScaleConfigKeys[
                     CardIndex
                 ],
@@ -2554,7 +2397,7 @@ void SNineSlicePreview::LoadCardScaleSettings()
     }
 }
 
-void SNineSlicePreview::SaveCardScaleSettings(
+void SMarginPreview::SaveCardScaleSettings(
     const int32 CardIndex
 )
 {
@@ -2569,7 +2412,7 @@ void SNineSlicePreview::SaveCardScaleSettings(
     }
 
     GConfig->SetFloat(
-        TEXT("NineSlicePreview"),
+        TEXT("MarginPreview"),
         CardScaleConfigKeys[
             CardIndex
         ],
