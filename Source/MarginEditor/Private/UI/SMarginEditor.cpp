@@ -18,6 +18,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Colors/SColorPicker.h"
 #include "Widgets/SNullWidget.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SNumericEntryBox.h"
 #include "Widgets/Input/SSlider.h"
@@ -2151,19 +2152,31 @@ void SMarginEditor::Construct(
                         return FReply::Handled();
                     })
                     [
-                        SNew(STextBlock)
-                        .Font(BoldFont)
-                        .ColorAndOpacity(this, &SMarginEditor::GetEditorTextColor)
-                        .Text_Lambda([this]()
-                        {
-                            return bColorsExpanded
-                                ? NSLOCTEXT("MarginEditor", "AppearanceOpen", "\u25BE  Appearance")
-                                : NSLOCTEXT("MarginEditor", "AppearanceClosed", "\u25B8  Appearance");
-                        })
+                        SNew(SHorizontalBox)
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+                        [
+                            SNew(SImage)
+                            .Image_Lambda([this]() -> const FSlateBrush*
+                            {
+                                const auto& Style = FAppStyle::Get().GetWidgetStyle<FExpandableAreaStyle>("ExpandableArea");
+                                return bColorsExpanded ? &Style.ExpandedImage : &Style.CollapsedImage;
+                            })
+                        ]
+                        + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+                        [
+                            SNew(STextBlock)
+                            .Font(BoldFont)
+                            .ColorAndOpacity(this, &SMarginEditor::GetEditorTextColor)
+                            .Text(NSLOCTEXT("MarginEditor", "Appearance", "Appearance"))
+                        ]
                     ]
                 ]
 
-
+                + SHorizontalBox::Slot()
+                .FillWidth(1.0f)
+                [
+                    SNullWidget::NullWidget
+                ]
 
                 + SHorizontalBox::Slot()
                 .AutoWidth()
