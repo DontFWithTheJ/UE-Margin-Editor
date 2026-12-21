@@ -87,3 +87,5 @@ Copy the source to `<Project>/Plugins/MarginEditor/` and build the project’s *
 ## License
 
 Copies from this repository are covered by the [Margin Editor license](LICENSE).
+
+Copies obtained through Fab are covered by the [Fab Standard License](https://www.fab.com/eula).

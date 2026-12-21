@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IPropertyTypeCustomization.h"
+#include "Input/Reply.h"
 #include "Misc/Optional.h"
 #include "Templates/SharedPointer.h"
 

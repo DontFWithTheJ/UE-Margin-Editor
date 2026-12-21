@@ -87,3 +87,5 @@ $output = '<OUTPUT_DIR>'
 ## Лицензия
 
 Для копий из этого репозитория действуют условия [лицензии Margin Editor](LICENSE).
+
+Для копий, полученных через Fab, действуют [условия Fab Standard License](https://www.fab.com/eula).
