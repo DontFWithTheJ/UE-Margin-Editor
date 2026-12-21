@@ -40,7 +40,7 @@ public class MarginEditor : ModuleRules
 				"InputCore",
 				"UnrealEd",
 				"PropertyEditor",
-				"DetailCustomizations"
+				"AppFramework"
 			}
 		);
 		

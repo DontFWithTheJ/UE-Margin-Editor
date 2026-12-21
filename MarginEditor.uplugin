@@ -1,9 +1,9 @@
 {
 	"FileVersion": 3,
 	"Version": 1,
-	"VersionName": "1.0",
+	"VersionName": "1.0.0",
 	"FriendlyName": "Margin Editor",
-	"Description": "Edit Slate Brush 9-slice margins on the source texture and preview them at different sizes.",
+	"Description": "An editor for setting and previewing nine-slice margins on Slate brushes.",
 	"Category": "UI",
 	"CreatedBy": "Non Sequitur",
 	"CreatedByURL": "https://showcase.non-sequitur.workers.dev",
@@ -20,5 +20,5 @@
 			"LoadingPhase": "PostEngineInit"
 		}
 	],
-	"SupportURL": ""
+	"SupportURL": "https://showcase.non-sequitur.workers.dev/support/"
 }

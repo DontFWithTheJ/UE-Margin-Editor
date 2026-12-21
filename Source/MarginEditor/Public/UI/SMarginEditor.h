@@ -12,6 +12,7 @@
 
 class IPropertyHandle;
 class SBox;
+class SHorizontalBox;
 class SWindow;
 class SMarginPreview;
 
@@ -136,7 +137,11 @@ private:
     TUniquePtr<FSlateRoundedBoxBrush> EditorButtonPressedBrush;
     TUniquePtr<FSlateRoundedBoxBrush> ColorDropdownItemBrush;
 
+    FSpinBoxStyle MarginSpinStyle;
+    FSliderStyle ZoomStyle;
     FButtonStyle EditorButtonStyle;
+    FButtonStyle CustomColorButtonStyle;
+    bool bColorsExpanded = false;
     FComboBoxStyle EditorComboBoxStyle;
 
     TSharedPtr<IPropertyHandle> LeftHandle;
@@ -156,6 +161,7 @@ private:
     TArray<TSharedPtr<FColorPreset>> GuideColorOptions;
     TArray<TSharedPtr<FColorPreset>> CanvasColorOptions;
 
+    TSharedPtr<SComboBox<TSharedPtr<FColorPreset>>> ColorMenus[3];
     TSharedPtr<FColorPreset> SelectedBackgroundColor;
     TSharedPtr<FColorPreset> SelectedGuideColor;
     TSharedPtr<FColorPreset> SelectedCanvasColor;
@@ -168,10 +174,8 @@ private:
     float RightMargin = 0.0f;
     float BottomMargin = 0.0f;
 
-    float DragStartLeft = 0.0f;
-    float DragStartTop = 0.0f;
-    float DragStartRight = 0.0f;
-    float DragStartBottom = 0.0f;
+    bool bPushGuides = false;
+    float DragStartMargin = 0.0f;
 
     FVector2D DragStartPosition =
         FVector2D::ZeroVector;
@@ -192,7 +196,7 @@ private:
         1.0f;
 
     float HandleSize =
-        12.0f;
+        18.0f;
 
     float HandleLength =
         28.0f;
@@ -209,8 +213,8 @@ private:
     float PreviewPanelExpandedWidth =
         420.0f;
 
-    float PreviewPanelAnimationSpeed =
-        800.0f;
+    float PreviewProgress = 1.0f;
+    TSharedPtr<SHorizontalBox> PreviewHeader;
 
     float PreviewStretchAnimationSpeed =
         0.7f;
@@ -472,7 +476,6 @@ private:
         ESelectInfo::Type SelectInfo
     );
 
-    FText GetPreviewToggleText() const;
 
     FReply OnPreviewToggleClicked();
 
@@ -500,6 +503,7 @@ private:
         const TSharedPtr<FColorPreset>& Preset
     );
 
+    void CommitCustomColor(FLinearColor Color, EColorSelector Selector);
     void SaveColorPreset(
         EColorSelector Selector,
         const TSharedPtr<FColorPreset>& Preset

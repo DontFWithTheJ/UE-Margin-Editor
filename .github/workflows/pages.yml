@@ -32,10 +32,12 @@ jobs:
 
       - name: Prepare documentation site
         run: |
-          mkdir -p _site/images _site/Resources
-          cp Resources/Icon128.png _site/Resources/
+          mkdir -p _site/docs/images _site/Resources
           cp index.html README.md README.ru.md _site/
-          cp -R images/. _site/images/
+          cp Resources/Icon128.png _site/Resources/
+          cp docs/style.css docs/script.js docs/rabbit.png _site/docs/
+          if [ -d docs/images ]; then cp -R docs/images/. _site/docs/images/; fi
+          cp LICENSE _site/
 
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v5

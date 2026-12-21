@@ -11,6 +11,7 @@
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Styling/CoreStyle.h"
+#include "Styling/AppStyle.h"
 
 namespace
 {
@@ -111,6 +112,10 @@ void SMarginPreview::Construct(
 
     CardColor = InArgs._CardColor;
     TextColor = InArgs._TextColor;
+    ScaleStyle = FAppStyle::Get().GetWidgetStyle<FSliderStyle>("Slider");
+    ScaleStyle.NormalBarImage.TintColor = ScaleStyle.HoveredBarImage.TintColor = FSlateColor(FLinearColor::White);
+    ScaleStyle.NormalThumbImage.TintColor = ScaleStyle.HoveredThumbImage.TintColor = FSlateColor(FLinearColor::White);
+    ScaleStyle.SetBarThickness(2.0f);
 
     CardScaleMin = 1.0f;
 
@@ -178,6 +183,7 @@ void SMarginPreview::Construct(
 
         ScaleSlider =
             SNew(SSlider)
+            .Style(&ScaleStyle)
             .Value_Lambda(
                 [this, CurrentCardIndex]()
                 {
@@ -189,9 +195,7 @@ void SMarginPreview::Construct(
             .MinValue(0.0f)
             .MaxValue(1.0f)
             .StepSize(0.01f)
-            .SliderBarColor(
-                FSlateColor(TextColor)
-            )
+            .SliderBarColor(FSlateColor(TextColor.CopyWithNewOpacity(0.76f)))
             .SliderHandleColor(
                 FSlateColor(TextColor)
             )
@@ -394,9 +398,7 @@ void SMarginPreview::SetColors(
             continue;
         }
 
-        Slider->SetSliderBarColor(
-            SliderColor
-        );
+        Slider->SetSliderBarColor(FSlateColor(TextColor.CopyWithNewOpacity(0.76f)));
 
         Slider->SetSliderHandleColor(
             SliderColor
@@ -428,7 +430,7 @@ void SMarginPreview::Tick(
     const float InDeltaTime
 )
 {
-    if (AnimationSpeed > 0.0f)
+    if (!bPaused && AnimationSpeed > 0.0f)
     {
         AnimationPhase +=
             InDeltaTime *
@@ -449,7 +451,7 @@ void SMarginPreview::Tick(
                 PI
             );
     }
-    else
+    else if (!bPaused)
     {
         AnimationScale = 0.0f;
     }
@@ -472,9 +474,7 @@ void SMarginPreview::Tick(
         );
     }
 
-    Invalidate(
-        EInvalidateWidgetReason::Paint
-    );
+    if (!bPaused) { Invalidate(EInvalidateWidgetReason::Paint); }
 }
 
 int32 SMarginPreview::OnPaint(
@@ -1049,7 +1049,7 @@ float SMarginPreview::CalculateBaseScale(
             SourceSize.X -
             TopLeft.X -
             BottomRight.X,
-            1.0f
+            0.0f
         );
 
     const float CenterHeight =
@@ -1057,7 +1057,7 @@ float SMarginPreview::CalculateBaseScale(
             SourceSize.Y -
             TopLeft.Y -
             BottomRight.Y,
-            1.0f
+            0.0f
         );
 
     const float MaximumCenterScale =
@@ -1183,7 +1183,7 @@ FVector2D SMarginPreview::CalculateMaximumAnimatedImageSize(
             SourceSize.X -
             TopLeft.X -
             BottomRight.X,
-            1.0f
+            0.0f
         );
 
     const float CenterHeight =
@@ -1191,7 +1191,7 @@ FVector2D SMarginPreview::CalculateMaximumAnimatedImageSize(
             SourceSize.Y -
             TopLeft.Y -
             BottomRight.Y,
-            1.0f
+            0.0f
         );
 
     const float BaseScale =
@@ -1299,7 +1299,7 @@ FVector2D SMarginPreview::CalculateCardImageSize(
             SourceSize.X -
             TopLeft.X -
             BottomRight.X,
-            1.0f
+            0.0f
         );
 
     const float CenterHeight =
@@ -1307,7 +1307,7 @@ FVector2D SMarginPreview::CalculateCardImageSize(
             SourceSize.Y -
             TopLeft.Y -
             BottomRight.Y,
-            1.0f
+            0.0f
         );
 
     const float BaseScale =
@@ -1478,7 +1478,7 @@ void SMarginPreview::BuildSlices(
             SourceSize.X -
             SourceLeft -
             SourceRight,
-            1.0f
+            0.0f
         );
 
     const float CenterSourceHeight =
@@ -1486,7 +1486,7 @@ void SMarginPreview::BuildSlices(
             SourceSize.Y -
             SourceTop -
             SourceBottom,
-            1.0f
+            0.0f
         );
 
     const float BaseScale =
@@ -1615,12 +1615,7 @@ void SMarginPreview::BuildSlices(
         SourceLeft /
         SourceSize.X;
 
-    const float U2 =
-        (
-            SourceLeft +
-            CenterSourceWidth
-        ) /
-        SourceSize.X;
+    const float U2 = FMath::Clamp(1.0f - SourceRight / SourceSize.X, static_cast<double>(U1), 1.0);
 
     const float U3 = 1.0f;
 
@@ -1630,12 +1625,7 @@ void SMarginPreview::BuildSlices(
         SourceTop /
         SourceSize.Y;
 
-    const float V2 =
-        (
-            SourceTop +
-            CenterSourceHeight
-        ) /
-        SourceSize.Y;
+    const float V2 = FMath::Clamp(1.0f - SourceBottom / SourceSize.Y, static_cast<double>(V1), 1.0);
 
     const float V3 = 1.0f;
 
@@ -1779,9 +1769,10 @@ void SMarginPreview::BuildSlices(
             )
         );
 
-    OutSlices.Add(
-        Slice
-    );
+    if (Brush.DrawAs != ESlateBrushDrawType::Border)
+    {
+        OutSlices.Add(Slice);
+    }
 
     Slice.Position =
         Origin +

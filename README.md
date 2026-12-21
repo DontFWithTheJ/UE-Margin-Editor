@@ -1,168 +1,89 @@
 # Margin Editor
 
-Edit and preview 9-slice margins for Slate Brushes directly on the texture in Unreal Engine.
+An editor for setting and previewing nine-slice margins on Slate brushes.
 
-Margin Editor adds an **Edit** button next to the `Margin` property of a Slate Brush. Clicking it opens a visual editor where all four margins can be adjusted directly on the texture.
-
-![Margin Editor interface](images/editor_interface.png)
-
-[Русский](README.ru.md)
+[Русский](README.ru.md) · [Documentation](https://dontfwiththej.github.io/UE-Margin-Editor/) · [Fab](https://www.fab.com/)
 
 ## Contents
 
-- [Using the Plugin](#using-the-plugin)
-  - [Enable the Plugin](#enable-the-plugin)
-  - [What Is 9-Slice?](#what-is-9-slice)
-  - [Opening the Editor](#opening-the-editor)
-  - [Editing Margins](#editing-margins)
-  - [Mouse Controls](#mouse-controls)
-  - [Zoom Controls](#zoom-controls)
-  - [Color Controls](#color-controls)
-  - [Preview](#preview)
-  - [Apply and Cancel](#apply-and-cancel)
-- [Building from source](#building-from-source)
-- [Compatibility](#compatibility)
-- [License](#license)
+[Features](#features) · [Enable the plugin](#enable-the-plugin) · [Edit brush margins](#edit-brush-margins) · [Install a packaged build](#install-a-packaged-build) · [Build from source](#build-from-source) · [License](#license)
 
-## Using the Plugin
+## Features
 
-### Enable the Plugin
+- Adjust four brush margins with guides or numeric fields.
+- Preview how a brush scales horizontally, vertically and along both axes before applying changes.
 
-To enable Margin Editor in your project:
+## Enable the plugin
 
-1. Open your project in the corresponding Unreal Engine version.
-2. From the main menu, select **Edit → Plugins**.
-3. Search for `Margin Editor`.
-4. Enable the plugin using the checkbox.
-5. Restart Unreal Engine if prompted.
+<!-- readme-only:start -->
+If the plugin is missing from the list, [install a packaged build](#install-a-packaged-build) or [build it from source](#build-from-source).
+<!-- readme-only:end -->
 
-![Margin Editor enabled in the Plugins window](images/plugin_enabled.png)
+Open **Edit → Plugins**, search for **Margin Editor** and enable it. Restart Unreal Editor if prompted.
 
-Once enabled, find the **Margin** property of a Slate Brush to open the editor. **Draw As** must be set to **Box** or **Border**.
+![Margin Editor enabled and shown as the only result in Plugins](docs/images/plugin_enabled.png)
 
-### What Is 9-Slice?
+## Edit brush margins
 
-9-slice scaling is a way to resize a texture without distorting its corners. It is commonly used for UI elements such as buttons, panels, windows, and borders, which need to fit different sizes while keeping their original appearance.
+### Open Margin Editor
 
-Without 9-slice margins, the entire texture stretches when the widget changes size. This can make corners look wider or flatter than intended.
+Select a single Slate brush in **Details** and assign its image. Set **Draw As** to **Box** or **Border** to use nine-slice rendering, then click **Edit** next to **Margin**.
 
-![Texture stretched without 9-slice margins](images/9slice_no_margins.png)
+![The Edit button beside Margin in the Slate brush properties](docs/images/details_edit_button.png)
 
-With 9-slice scaling, four margins divide the texture into nine areas:
+In **Box** mode the corners retain their shape, the edges stretch along their length, and the center stretches in both directions. **Border** tiles the edges and leaves the center empty.
 
-- **Four corners** keep their original size.
-- **Four edges** stretch along their length in **Box** mode and tile in **Border** mode.
-- **The center** stretches in both directions in **Box** mode. **Border** draws the frame and leaves the center empty.
+### Set and preview the margins
 
-The margins determine where these areas begin and end. The image below shows how the texture is divided.
+Drag a guide or enter values in **Left**, **Top**, **Right** and **Bottom**. The **Units** menu switches between pixels, normalized values and percentages. **Push Guides** lets a dragged guide move the opposite guide on contact. With it off, the dragged guide stops at the opposite one.
 
-![Texture divided by 9-slice margins](images/9slice_margins.png)
+Use the mouse wheel to zoom and right-drag to pan. **Fit** resets the view to fit the image. Under **Appearance**, the **Background**, **Guides** and **Canvas** controls offer presets and custom colors.
 
-In **Box** mode, the edges and center adapt to the new dimensions while the corners retain their original size.
+Use **Show Preview** if the panel is hidden. The **Horizontal**, **Vertical** and **Both** cards show the three scaling directions, with a separate scale control for each. **Pause** freezes all three previews.
 
-![Result of 9-slice scaling](images/9slice_result.png)
+![Margin Editor with the four guides and the three scaling preview cards](docs/images/editor_interface.png)
 
-In Unreal Engine, these margins are set on the Slate Brush. Adjusting them by entering values in the Details panel can be inconvenient, especially when the correct boundaries are not obvious from the numbers alone.
+### Apply changes
 
-Margin Editor makes this easier by displaying the texture and its margins in a visual editor. Move the guides directly on the image and check the result in the preview.
+**Apply** writes the margins back to the selected brush. **Close window on Apply** controls whether the editor closes at that point. **Cancel** closes it and leaves any unapplied changes out of the brush.
 
-### Opening the Editor
+<!-- readme-only:start -->
 
-1. Select an asset or widget that exposes a Slate Brush in the **Details** panel.
-2. Find the **Margin** property.
-3. Make sure **Draw As** is set to **Box** or **Border**.
-4. Click **Edit** next to **Margin**.
+## Install a packaged build
 
-![Edit button next to the Margin property](images/details_edit_button.png)
+With Unreal Editor closed, copy the packaged `MarginEditor` folder into one of these locations:
 
-The Margin Editor window will open with the brush texture and its current margins.
-
-![Margin Editor window](images/editor_interface.png)
-
-The Margin property is used for the **Box** and **Border** draw modes. Other draw modes do not use these margins in the same way.
-
-### Editing Margins
-
-The editor displays four guides over the texture:
-
-- **Left**
-- **Top**
-- **Right**
-- **Bottom**
-
-Drag a guide with the left mouse button to change the corresponding margin. The guides show the boundaries between the corners, edges, and center.
-
-Margin values can be displayed in three units:
-
-- **Pixels** — values based on the texture's pixel dimensions.
-- **Normalized** — values expressed relative to the texture dimensions.
-- **Percentage** — values expressed as percentages.
-
-Changing the display unit changes how the values are shown, not the position of the margins.
-
-### Mouse Controls
-
-| Input | Action |
+| Scope | Destination |
 | --- | --- |
-| LMB + drag a guide | Change the selected margin |
-| RMB + drag | Move the texture in the editor |
-| Mouse wheel | Zoom in or out |
+| One project | `<Project>/Plugins/` |
+| Projects using the same UE installation | `<UE>/Engine/Plugins/` |
 
-### Zoom Controls
+Use a package built for your engine version and platform. Open the project and [enable the plugin](#enable-the-plugin).
 
-The editor also includes buttons for controlling the image view:
+<!-- readme-only:end -->
 
-- **−** — zoom out.
-- **+** — zoom in.
-- **Fit** — fit the entire texture into the available space.
+## Build from source
 
-These controls change the view, not the margin values.
+### Without a project
 
-### Color Controls
+Install the target UE version and its Windows C++ build tools. You need the plugin source to build it. Open **PowerShell** in any folder.
 
-The editor lets you change the colors of three visual elements:
+Replace the first three values with the root of the target UE installation, the path to the plugin descriptor, and a new or empty output folder outside the engine and source directories. Automation Tool clears the output folder before building.
 
-- **Background** — the editor window background.
-- **Guide** — the margin guides and their handles.
-- **Canvas** — the background behind the texture in the editing area.
+~~~powershell
+$ue = '<UE_INSTALL_DIR>'
+$plugin = '<PLUGIN_SOURCE_DIR>\MarginEditor.uplugin'
+$output = '<OUTPUT_DIR>'
 
-Presets are available for each category. These settings help keep the guides visible against textures with different colors and levels of transparency.
+& "$ue\Engine\Build\BatchFiles\RunUAT.bat" BuildPlugin "-Plugin=$plugin" "-Package=$output" -TargetPlatforms=Win64
+~~~
 
-### Preview
+When the console shows `BUILD SUCCESSFUL`, the output directory contains the packaged plugin.
 
-The **Preview** panel shows how the current margins behave when the brush is resized.
+### In a project
 
-It contains three examples:
-
-- **Horizontal** — the brush is resized horizontally.
-- **Vertical** — the brush is resized vertically.
-- **Both** — the brush is resized in both directions.
-
-The preview also has scale controls so you can inspect the result at different sizes.
-
-Use the preview to check that the corners and edges behave as expected before applying the changes.
-
-### Apply and Cancel
-
-When you finish editing, choose one of the following:
-
-- **Apply** — applies all four margins to the selected brush. The window closes if **Close window on Apply** is checked.
-- **Cancel** — closes the editor without applying the changes.
-
----
-
-## Building from source
-
-Copy the plugin folder to `<Project>/Plugins/`, with `MarginEditor.uplugin` directly inside that folder. Build the project’s editor target in **Development Editor**, open the project in Unreal Editor, then [enable the plugin](#enable-the-plugin).
-
-## Compatibility
-
-The plugin runs in Unreal Editor. UI_Library uses it with Unreal Engine 5.7 on Windows (Win64).
+Copy the source to `<Project>/Plugins/MarginEditor/` and build the project’s **Development Editor** target with the intended UE version.
 
 ## License
 
-Margin Editor is free to use and modify, including in commercial projects. Redistribution of the original or modified plugin is permitted only under the terms of the included license.
-
-Selling the plugin itself or offering it as a paid product is prohibited. Projects created using the plugin may be distributed and sold commercially.
-
-See the [LICENSE](LICENSE) file for the full terms.
+Copies from this repository are covered by the [Margin Editor license](LICENSE).

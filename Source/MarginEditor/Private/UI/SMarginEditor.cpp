@@ -16,6 +16,8 @@
 #include "UI/SMarginPreview.h"
 #include "Widgets/Colors/SColorBlock.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Colors/SColorPicker.h"
+#include "Widgets/SNullWidget.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SNumericEntryBox.h"
 #include "Widgets/Input/SSlider.h"
@@ -28,7 +30,7 @@
 
 namespace
 {
-    TMap<TWeakPtr<IPropertyHandle>, TWeakPtr<SWindow>> OpenBrushWindows;
+    TWeakPtr<SWindow> EditorWindow;
 
     const TCHAR* MarginColorConfigSection =
         TEXT("MarginEditor");
@@ -48,29 +50,10 @@ namespace
     const TCHAR* PreviewPanelVisibleConfigKey =
         TEXT("PreviewPanelVisible");
 
-    FLinearColor OffsetColor(
-        const FLinearColor& InColor,
-        const float Delta
-    )
+    FLinearColor ContrastInk(const FLinearColor& Color)
     {
-        return FLinearColor(
-            FMath::Clamp(
-                InColor.R + Delta,
-                0.0f,
-                1.0f
-            ),
-            FMath::Clamp(
-                InColor.G + Delta,
-                0.0f,
-                1.0f
-            ),
-            FMath::Clamp(
-                InColor.B + Delta,
-                0.0f,
-                1.0f
-            ),
-            InColor.A
-        );
+        const float Luminance = 0.2126f * Color.R + 0.7152f * Color.G + 0.0722f * Color.B;
+        return Luminance > 0.179f ? FLinearColor::Black : FLinearColor::White;
     }
 }
 
@@ -83,8 +66,7 @@ void SMarginEditor::OpenEditorWindow(
     const TSharedPtr<SWindow>& InParentWindow
 )
 {
-    const TWeakPtr<IPropertyHandle> Target = InLeftHandle;
-    if (TSharedPtr<SWindow> ExistingWindow = OpenBrushWindows.FindRef(Target).Pin())
+    if (TSharedPtr<SWindow> ExistingWindow = EditorWindow.Pin())
     {
         if (ExistingWindow->IsWindowMinimized())
         {
@@ -169,18 +151,11 @@ void SMarginEditor::OpenEditorWindow(
             Editor
         ];
 
-    OpenBrushWindows.Add(Target, Window);
-
-    Window->SetOnWindowClosed(
-        FOnWindowClosed::CreateLambda(
-            [Target](
-                const TSharedRef<SWindow>& ClosedWindow
-            )
-            {
-                OpenBrushWindows.Remove(Target);
-            }
-        )
-    );
+    EditorWindow = Window;
+    Window->SetOnWindowClosed(FOnWindowClosed::CreateLambda([](const TSharedRef<SWindow>& Closed)
+    {
+        if (EditorWindow.Pin() == Closed) { EditorWindow.Reset(); }
+    }));
 
     if (InParentWindow.IsValid())
     {
@@ -301,7 +276,7 @@ void SMarginEditor::Construct(
                 Color;
 
             Preset->TextColor =
-                TextColor;
+                ContrastInk(Color);
 
             Options.Add(
                 Preset
@@ -610,9 +585,15 @@ void SMarginEditor::Construct(
             CanvasColorOptions
         );
 
+    if (GConfig)
+    {
+        GConfig->GetBool(MarginColorConfigSection, TEXT("PushGuides"), bPushGuides, GEditorPerProjectIni);
+        GConfig->GetBool(MarginColorConfigSection, TEXT("ColorsExpanded"), bColorsExpanded, GEditorPerProjectIni);
+    }
     LoadCloseWindowOnApplySetting();
     LoadPreviewPanelVisibleSetting();
 
+    PreviewProgress = bPreviewPanelVisible ? 1.0f : 0.0f;
     PreviewPanelWidth =
         bPreviewPanelVisible
             ? PreviewPanelExpandedWidth
@@ -712,7 +693,7 @@ void SMarginEditor::Construct(
         );
 
     const FLinearColor ApplyTextColor = FLinearColor::White;
-    const FLinearColor ApplyButtonColor(0.04f, 0.28f, 0.72f, 1.0f);
+
 
     TSharedRef<SWidget> PreviewPanel =
         SNew(SBorder)
@@ -731,7 +712,7 @@ void SMarginEditor::Construct(
             + SVerticalBox::Slot()
             .AutoHeight()
             [
-                SNew(SHorizontalBox)
+                SAssignNew(PreviewHeader, SHorizontalBox)
 
                 + SHorizontalBox::Slot()
                 .FillWidth(
@@ -756,6 +737,26 @@ void SMarginEditor::Construct(
                     )
                 ]
 
+                + SHorizontalBox::Slot()
+                .AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 6, 0)
+                [
+                    SNew(SButton)
+                    .ButtonStyle(&EditorButtonStyle)
+                    .HAlign(HAlign_Center).VAlign(VAlign_Center)
+                    .ForegroundColor(this, &SMarginEditor::GetPreviewCloseButtonTextColor)
+                    .Text_Lambda([this]()
+                    {
+                        return PreviewWidget->IsPaused() ? NSLOCTEXT("MarginEditor", "Resume", "Resume")
+                            : NSLOCTEXT("MarginEditor", "Pause", "Pause");
+                    })
+                    .ToolTipText(NSLOCTEXT("MarginEditor", "PauseHint", "Pause or resume all three previews."))
+                    .OnClicked_Lambda([this]()
+                    {
+                        PreviewWidget->TogglePause();
+                        if (!PreviewWidget->IsPaused()) { StartPreviewTimer(); }
+                        return FReply::Handled();
+                    })
+                ]
                 + SHorizontalBox::Slot()
                 .AutoWidth()
                 .VAlign(
@@ -834,9 +835,7 @@ void SMarginEditor::Construct(
         SBox
     )
     .Visibility(bPreviewPanelVisible ? EVisibility::Visible : EVisibility::Collapsed)
-    .WidthOverride(
-        PreviewPanelWidth
-    )
+    .WidthOverride(PreviewPanelExpandedWidth)
     .HAlign(
         HAlign_Fill
     )
@@ -888,11 +887,38 @@ void SMarginEditor::Construct(
                 ]
 
                 + SHorizontalBox::Slot()
+                .AutoWidth().Padding(0, 0, 5, 0)
+                [
+                    SNew(SButton)
+                    .ButtonStyle(&CustomColorButtonStyle)
+                    .HAlign(HAlign_Center).VAlign(VAlign_Center)
+                    .ContentPadding(FMargin(5, 0))
+                    .ForegroundColor(this, &SMarginEditor::GetEditorTextColor)
+                    .ToolTipText(FText::Format(NSLOCTEXT("MarginEditor", "ChooseColor", "Choose a custom color for {0}"), Label))
+                    .OnClicked_Lambda([this, Selector]()
+                    {
+                        FColorPickerArgs Args;
+                        Args.ParentWidget = AsShared();
+                        Args.bOnlyRefreshOnOk = true;
+                        Args.bUseAlpha = false;
+                        Args.InitialColor = Selector == EColorSelector::Background ? BackgroundColor :
+                            Selector == EColorSelector::Guide ? GuideColor : PreviewCardColor;
+                        Args.OnColorCommitted = FOnLinearColorValueChanged::CreateSP(this, &SMarginEditor::CommitCustomColor, Selector);
+                        OpenColorPicker(Args);
+                        return FReply::Handled();
+                    })
+                    [
+                        SNew(STextBlock).Font(BoldFont).Justification(ETextJustify::Center)
+                        .ColorAndOpacity(this, &SMarginEditor::GetEditorTextColor)
+                        .Text(NSLOCTEXT("MarginEditor", "CustomColor", "Custom"))
+                    ]
+                ]
+                + SHorizontalBox::Slot()
                 .FillWidth(
                     1.0f
                 )
                 [
-                    SNew(SComboBox<TSharedPtr<FColorPreset>>)
+                    SAssignNew(ColorMenus[static_cast<int32>(Selector)], SComboBox<TSharedPtr<FColorPreset>>)
                     .ComboBoxStyle(
                         &EditorComboBoxStyle
                     )
@@ -1216,6 +1242,7 @@ void SMarginEditor::Construct(
                                         )
                                         [
                                             SNew(SSlider)
+                                            .Style(&ZoomStyle)
                                             .Value(
                                                 this,
                                                 &SMarginEditor::GetZoomSliderValue
@@ -1415,6 +1442,21 @@ void SMarginEditor::Construct(
                     [
                         PreviewPanelContainer.ToSharedRef()
                     ]
+                    + SOverlay::Slot()
+                    .HAlign(HAlign_Right).VAlign(VAlign_Top)
+                    [
+                        SNew(SButton)
+                        .Visibility_Lambda([this]()
+                        {
+                            return !bPreviewPanelVisible && PreviewPanelWidth <= 0.0f ? EVisibility::Visible : EVisibility::Collapsed;
+                        })
+                        .ButtonStyle(&EditorButtonStyle)
+                        .HAlign(HAlign_Center).VAlign(VAlign_Center)
+                        .ContentPadding(FMargin(10, 5))
+                        .ForegroundColor(this, &SMarginEditor::GetZoomControlButtonTextColor)
+                        .Text(NSLOCTEXT("MarginEditor", "ShowPreview", "Show Preview"))
+                        .OnClicked(this, &SMarginEditor::OnPreviewToggleClicked)
+                    ]
                 ]
             ]
 
@@ -1468,88 +1510,92 @@ void SMarginEditor::Construct(
                         1.0f
                     )
                     [
-                        SNew(SNumericEntryBox<float>)
-                        .Value(
-                            this,
-                            &SMarginEditor::GetLeftValue
-                        )
-                        .MinValue(
-                            0.0f
-                        )
-                        .MaxValue_Lambda(
-                            [this]()
-                            {
-                                return TOptional<float>(
-                                    GetDisplayValueMax(
-                                        FMath::Max(
-                                            GetSourceWidth() -
-                                            RightMargin -
-                                            1.0f,
-                                            0.0f
-                                        ),
-                                        GetSourceWidth()
-                                    )
-                                );
-                            }
-                        )
-                        .MinSliderValue(
-                            0.0f
-                        )
-                        .MaxSliderValue_Lambda(
-                            [this]()
-                            {
-                                return TOptional<float>(
-                                    GetDisplayValueMax(
-                                        FMath::Max(
-                                            GetSourceWidth() -
-                                            RightMargin -
-                                            1.0f,
-                                            0.0f
-                                        ),
-                                        GetSourceWidth()
-                                    )
-                                );
-                            }
-                        )
-                        .Delta_Lambda(
-                            [this]()
-                            {
-                                return GetDisplayDelta();
-                            }
-                        )
-                        .MinFractionalDigits_Lambda(
-                            [this]()
-                            {
-                                return TOptional<int32>(
-                                    GetMinFractionalDigits()
-                                );
-                            }
-                        )
-                        .MaxFractionalDigits_Lambda(
-                            [this]()
-                            {
-                                return TOptional<int32>(
-                                    GetMaxFractionalDigits()
-                                );
-                            }
-                        )
-                        .AllowSpin(
-                            true
-                        )
-                        .AllowWheel(
-                            false
-                        )
-                        .TypeInterface(
-                            NumericInterface
-                        )
-                        .OnValueChanged(
-                            this,
-                            &SMarginEditor::OnLeftValueChanged
-                        )
-                        .OnValueCommitted(
-                            this,
-                            &SMarginEditor::OnLeftValueCommitted
-                        )
+                        SNew(SBorder)
+                        .BorderImage(FAppStyle::GetBrush("NoBrush"))
+                        .Padding(0)
+                        .ForegroundColor(this, &SMarginEditor::GetEditorTextColor)
+                        [
+                            SNew(SNumericEntryBox<float>)
+                            .SpinBoxStyle(&MarginSpinStyle)
+                            .BorderForegroundColor(FSlateColor::UseForeground())
+                            .Value(
+                                this,
+                                &SMarginEditor::GetLeftValue
+                            )
+                            .MinValue(
+                                0.0f
+                            )
+                            .MaxValue_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<float>(
+                                        GetDisplayValueMax(
+                                            FMath::Max(
+                                                GetSourceWidth() - (bPushGuides ? 0.0f : RightMargin),
+                                                0.0f
+                                            ),
+                                            GetSourceWidth()
+                                        )
+                                    );
+                                }
+                            )
+                            .MinSliderValue(
+                                0.0f
+                            )
+                            .MaxSliderValue_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<float>(
+                                        GetDisplayValueMax(
+                                            FMath::Max(
+                                                GetSourceWidth() - (bPushGuides ? 0.0f : RightMargin),
+                                                0.0f
+                                            ),
+                                            GetSourceWidth()
+                                        )
+                                    );
+                                }
+                            )
+                            .Delta_Lambda(
+                                [this]()
+                                {
+                                    return GetDisplayDelta();
+                                }
+                            )
+                            .MinFractionalDigits_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<int32>(
+                                        GetMinFractionalDigits()
+                                    );
+                                }
+                            )
+                            .MaxFractionalDigits_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<int32>(
+                                        GetMaxFractionalDigits()
+                                    );
+                                }
+                            )
+                            .AllowSpin(
+                                true
+                            )
+                            .AllowWheel(
+                                false
+                            )
+                            .TypeInterface(
+                                NumericInterface
+                            )
+                            .OnValueChanged(
+                                this,
+                                &SMarginEditor::OnLeftValueChanged
+                            )
+                            .OnValueCommitted(
+                                this,
+                                &SMarginEditor::OnLeftValueCommitted
+                            )
+                        ]
                     ]
                 ]
 
@@ -1596,88 +1642,92 @@ void SMarginEditor::Construct(
                         1.0f
                     )
                     [
-                        SNew(SNumericEntryBox<float>)
-                        .Value(
-                            this,
-                            &SMarginEditor::GetTopValue
-                        )
-                        .MinValue(
-                            0.0f
-                        )
-                        .MaxValue_Lambda(
-                            [this]()
-                            {
-                                return TOptional<float>(
-                                    GetDisplayValueMax(
-                                        FMath::Max(
-                                            GetSourceHeight() -
-                                            BottomMargin -
-                                            1.0f,
-                                            0.0f
-                                        ),
-                                        GetSourceHeight()
-                                    )
-                                );
-                            }
-                        )
-                        .MinSliderValue(
-                            0.0f
-                        )
-                        .MaxSliderValue_Lambda(
-                            [this]()
-                            {
-                                return TOptional<float>(
-                                    GetDisplayValueMax(
-                                        FMath::Max(
-                                            GetSourceHeight() -
-                                            BottomMargin -
-                                            1.0f,
-                                            0.0f
-                                        ),
-                                        GetSourceHeight()
-                                    )
-                                );
-                            }
-                        )
-                        .Delta_Lambda(
-                            [this]()
-                            {
-                                return GetDisplayDelta();
-                            }
-                        )
-                        .MinFractionalDigits_Lambda(
-                            [this]()
-                            {
-                                return TOptional<int32>(
-                                    GetMinFractionalDigits()
-                                );
-                            }
-                        )
-                        .MaxFractionalDigits_Lambda(
-                            [this]()
-                            {
-                                return TOptional<int32>(
-                                    GetMaxFractionalDigits()
-                                );
-                            }
-                        )
-                        .AllowSpin(
-                            true
-                        )
-                        .AllowWheel(
-                            false
-                        )
-                        .TypeInterface(
-                            NumericInterface
-                        )
-                        .OnValueChanged(
-                            this,
-                            &SMarginEditor::OnTopValueChanged
-                        )
-                        .OnValueCommitted(
-                            this,
-                            &SMarginEditor::OnTopValueCommitted
-                        )
+                        SNew(SBorder)
+                        .BorderImage(FAppStyle::GetBrush("NoBrush"))
+                        .Padding(0)
+                        .ForegroundColor(this, &SMarginEditor::GetEditorTextColor)
+                        [
+                            SNew(SNumericEntryBox<float>)
+                            .SpinBoxStyle(&MarginSpinStyle)
+                            .BorderForegroundColor(FSlateColor::UseForeground())
+                            .Value(
+                                this,
+                                &SMarginEditor::GetTopValue
+                            )
+                            .MinValue(
+                                0.0f
+                            )
+                            .MaxValue_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<float>(
+                                        GetDisplayValueMax(
+                                            FMath::Max(
+                                                GetSourceHeight() - (bPushGuides ? 0.0f : BottomMargin),
+                                                0.0f
+                                            ),
+                                            GetSourceHeight()
+                                        )
+                                    );
+                                }
+                            )
+                            .MinSliderValue(
+                                0.0f
+                            )
+                            .MaxSliderValue_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<float>(
+                                        GetDisplayValueMax(
+                                            FMath::Max(
+                                                GetSourceHeight() - (bPushGuides ? 0.0f : BottomMargin),
+                                                0.0f
+                                            ),
+                                            GetSourceHeight()
+                                        )
+                                    );
+                                }
+                            )
+                            .Delta_Lambda(
+                                [this]()
+                                {
+                                    return GetDisplayDelta();
+                                }
+                            )
+                            .MinFractionalDigits_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<int32>(
+                                        GetMinFractionalDigits()
+                                    );
+                                }
+                            )
+                            .MaxFractionalDigits_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<int32>(
+                                        GetMaxFractionalDigits()
+                                    );
+                                }
+                            )
+                            .AllowSpin(
+                                true
+                            )
+                            .AllowWheel(
+                                false
+                            )
+                            .TypeInterface(
+                                NumericInterface
+                            )
+                            .OnValueChanged(
+                                this,
+                                &SMarginEditor::OnTopValueChanged
+                            )
+                            .OnValueCommitted(
+                                this,
+                                &SMarginEditor::OnTopValueCommitted
+                            )
+                        ]
                     ]
                 ]
 
@@ -1724,88 +1774,92 @@ void SMarginEditor::Construct(
                         1.0f
                     )
                     [
-                        SNew(SNumericEntryBox<float>)
-                        .Value(
-                            this,
-                            &SMarginEditor::GetRightValue
-                        )
-                        .MinValue(
-                            0.0f
-                        )
-                        .MaxValue_Lambda(
-                            [this]()
-                            {
-                                return TOptional<float>(
-                                    GetDisplayValueMax(
-                                        FMath::Max(
-                                            GetSourceWidth() -
-                                            LeftMargin -
-                                            1.0f,
-                                            0.0f
-                                        ),
-                                        GetSourceWidth()
-                                    )
-                                );
-                            }
-                        )
-                        .MinSliderValue(
-                            0.0f
-                        )
-                        .MaxSliderValue_Lambda(
-                            [this]()
-                            {
-                                return TOptional<float>(
-                                    GetDisplayValueMax(
-                                        FMath::Max(
-                                            GetSourceWidth() -
-                                            LeftMargin -
-                                            1.0f,
-                                            0.0f
-                                        ),
-                                        GetSourceWidth()
-                                    )
-                                );
-                            }
-                        )
-                        .Delta_Lambda(
-                            [this]()
-                            {
-                                return GetDisplayDelta();
-                            }
-                        )
-                        .MinFractionalDigits_Lambda(
-                            [this]()
-                            {
-                                return TOptional<int32>(
-                                    GetMinFractionalDigits()
-                                );
-                            }
-                        )
-                        .MaxFractionalDigits_Lambda(
-                            [this]()
-                            {
-                                return TOptional<int32>(
-                                    GetMaxFractionalDigits()
-                                );
-                            }
-                        )
-                        .AllowSpin(
-                            true
-                        )
-                        .AllowWheel(
-                            false
-                        )
-                        .TypeInterface(
-                            NumericInterface
-                        )
-                        .OnValueChanged(
-                            this,
-                            &SMarginEditor::OnRightValueChanged
-                        )
-                        .OnValueCommitted(
-                            this,
-                            &SMarginEditor::OnRightValueCommitted
-                        )
+                        SNew(SBorder)
+                        .BorderImage(FAppStyle::GetBrush("NoBrush"))
+                        .Padding(0)
+                        .ForegroundColor(this, &SMarginEditor::GetEditorTextColor)
+                        [
+                            SNew(SNumericEntryBox<float>)
+                            .SpinBoxStyle(&MarginSpinStyle)
+                            .BorderForegroundColor(FSlateColor::UseForeground())
+                            .Value(
+                                this,
+                                &SMarginEditor::GetRightValue
+                            )
+                            .MinValue(
+                                0.0f
+                            )
+                            .MaxValue_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<float>(
+                                        GetDisplayValueMax(
+                                            FMath::Max(
+                                                GetSourceWidth() - (bPushGuides ? 0.0f : LeftMargin),
+                                                0.0f
+                                            ),
+                                            GetSourceWidth()
+                                        )
+                                    );
+                                }
+                            )
+                            .MinSliderValue(
+                                0.0f
+                            )
+                            .MaxSliderValue_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<float>(
+                                        GetDisplayValueMax(
+                                            FMath::Max(
+                                                GetSourceWidth() - (bPushGuides ? 0.0f : LeftMargin),
+                                                0.0f
+                                            ),
+                                            GetSourceWidth()
+                                        )
+                                    );
+                                }
+                            )
+                            .Delta_Lambda(
+                                [this]()
+                                {
+                                    return GetDisplayDelta();
+                                }
+                            )
+                            .MinFractionalDigits_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<int32>(
+                                        GetMinFractionalDigits()
+                                    );
+                                }
+                            )
+                            .MaxFractionalDigits_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<int32>(
+                                        GetMaxFractionalDigits()
+                                    );
+                                }
+                            )
+                            .AllowSpin(
+                                true
+                            )
+                            .AllowWheel(
+                                false
+                            )
+                            .TypeInterface(
+                                NumericInterface
+                            )
+                            .OnValueChanged(
+                                this,
+                                &SMarginEditor::OnRightValueChanged
+                            )
+                            .OnValueCommitted(
+                                this,
+                                &SMarginEditor::OnRightValueCommitted
+                            )
+                        ]
                     ]
                 ]
 
@@ -1854,91 +1908,111 @@ void SMarginEditor::Construct(
                         1.0f
                     )
                     [
-                        SNew(SNumericEntryBox<float>)
-                        .Value(
-                            this,
-                            &SMarginEditor::GetBottomValue
-                        )
-                        .MinValue(
-                            0.0f
-                        )
-                        .MaxValue_Lambda(
-                            [this]()
-                            {
-                                return TOptional<float>(
-                                    GetDisplayValueMax(
-                                        FMath::Max(
-                                            GetSourceHeight() -
-                                            TopMargin -
-                                            1.0f,
-                                            0.0f
-                                        ),
-                                        GetSourceHeight()
-                                    )
-                                );
-                            }
-                        )
-                        .MinSliderValue(
-                            0.0f
-                        )
-                        .MaxSliderValue_Lambda(
-                            [this]()
-                            {
-                                return TOptional<float>(
-                                    GetDisplayValueMax(
-                                        FMath::Max(
-                                            GetSourceHeight() -
-                                            TopMargin -
-                                            1.0f,
-                                            0.0f
-                                        ),
-                                        GetSourceHeight()
-                                    )
-                                );
-                            }
-                        )
-                        .Delta_Lambda(
-                            [this]()
-                            {
-                                return GetDisplayDelta();
-                            }
-                        )
-                        .MinFractionalDigits_Lambda(
-                            [this]()
-                            {
-                                return TOptional<int32>(
-                                    GetMinFractionalDigits()
-                                );
-                            }
-                        )
-                        .MaxFractionalDigits_Lambda(
-                            [this]()
-                            {
-                                return TOptional<int32>(
-                                    GetMaxFractionalDigits()
-                                );
-                            }
-                        )
-                        .AllowSpin(
-                            true
-                        )
-                        .AllowWheel(
-                            false
-                        )
-                        .TypeInterface(
-                            NumericInterface
-                        )
-                        .OnValueChanged(
-                            this,
-                            &SMarginEditor::OnBottomValueChanged
-                        )
-                        .OnValueCommitted(
-                            this,
-                            &SMarginEditor::OnBottomValueCommitted
-                        )
+                        SNew(SBorder)
+                        .BorderImage(FAppStyle::GetBrush("NoBrush"))
+                        .Padding(0)
+                        .ForegroundColor(this, &SMarginEditor::GetEditorTextColor)
+                        [
+                            SNew(SNumericEntryBox<float>)
+                            .SpinBoxStyle(&MarginSpinStyle)
+                            .BorderForegroundColor(FSlateColor::UseForeground())
+                            .Value(
+                                this,
+                                &SMarginEditor::GetBottomValue
+                            )
+                            .MinValue(
+                                0.0f
+                            )
+                            .MaxValue_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<float>(
+                                        GetDisplayValueMax(
+                                            FMath::Max(
+                                                GetSourceHeight() - (bPushGuides ? 0.0f : TopMargin),
+                                                0.0f
+                                            ),
+                                            GetSourceHeight()
+                                        )
+                                    );
+                                }
+                            )
+                            .MinSliderValue(
+                                0.0f
+                            )
+                            .MaxSliderValue_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<float>(
+                                        GetDisplayValueMax(
+                                            FMath::Max(
+                                                GetSourceHeight() - (bPushGuides ? 0.0f : TopMargin),
+                                                0.0f
+                                            ),
+                                            GetSourceHeight()
+                                        )
+                                    );
+                                }
+                            )
+                            .Delta_Lambda(
+                                [this]()
+                                {
+                                    return GetDisplayDelta();
+                                }
+                            )
+                            .MinFractionalDigits_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<int32>(
+                                        GetMinFractionalDigits()
+                                    );
+                                }
+                            )
+                            .MaxFractionalDigits_Lambda(
+                                [this]()
+                                {
+                                    return TOptional<int32>(
+                                        GetMaxFractionalDigits()
+                                    );
+                                }
+                            )
+                            .AllowSpin(
+                                true
+                            )
+                            .AllowWheel(
+                                false
+                            )
+                            .TypeInterface(
+                                NumericInterface
+                            )
+                            .OnValueChanged(
+                                this,
+                                &SMarginEditor::OnBottomValueChanged
+                            )
+                            .OnValueCommitted(
+                                this,
+                                &SMarginEditor::OnBottomValueCommitted
+                            )
+                        ]
                     ]
                 ]
 
+                + SHorizontalBox::Slot()
+                .AutoWidth().VAlign(VAlign_Center).Padding(8, 0)
+                [
+                    SNew(SCheckBox).Padding(FMargin(5, 0, 0, 0))
+                    .ToolTipText(NSLOCTEXT("MarginEditor", "PushGuidesHint", "Move the opposite guide on contact. When off, stop at the opposite guide."))
+                    .IsChecked_Lambda([this]() { return bPushGuides ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+                    .OnCheckStateChanged_Lambda([this](ECheckBoxState State)
+                    {
+                        bPushGuides = State == ECheckBoxState::Checked;
+                        if (GConfig) { GConfig->SetBool(MarginColorConfigSection, TEXT("PushGuides"), bPushGuides, GEditorPerProjectIni); }
+                    })
+                    [
+                        SNew(STextBlock).Font(BoldFont).ColorAndOpacity(this, &SMarginEditor::GetEditorTextColor)
+                        .Text(NSLOCTEXT("MarginEditor", "PushGuides", "Push Guides"))
+                    ]
+                ]
                 + SHorizontalBox::Slot()
                 .AutoWidth()
                 .Padding(
@@ -2054,48 +2128,42 @@ void SMarginEditor::Construct(
                     ]
                 ]
 
+            ]
+            + SVerticalBox::Slot().AutoHeight()
+            [
+                SNew(SHorizontalBox)
                 + SHorizontalBox::Slot()
                 .AutoWidth()
-                .Padding(
-                    10.0f,
-                    8.0f,
-                    0.0f,
-                    8.0f
-                )
+                .VAlign(VAlign_Center)
                 [
                     SNew(SButton)
-                    .ButtonStyle(
-                        &EditorButtonStyle
-                    )
-                    .ForegroundColor(
-                        this,
-                        &SMarginEditor::GetZoomControlButtonTextColor
-                    )
-                    .ContentPadding(
-                        FMargin(
-                            10.0f,
-                            4.0f
-                        )
-                    )
+                    .ButtonStyle(&EditorButtonStyle)
+                    .ContentPadding(FMargin(10, 4))
+                    .ForegroundColor(this, &SMarginEditor::GetEditorTextColor)
+                    .OnClicked_Lambda([this]()
+                    {
+                        bColorsExpanded = !bColorsExpanded;
+                        if (GConfig)
+                        {
+                            GConfig->SetBool(MarginColorConfigSection, TEXT("ColorsExpanded"), bColorsExpanded, GEditorPerProjectIni);
+                        }
+                        Invalidate(EInvalidateWidgetReason::Layout);
+                        return FReply::Handled();
+                    })
                     [
                         SNew(STextBlock)
-                        .Text(
-                            this,
-                            &SMarginEditor::GetPreviewToggleText
-                        )
-                        .Font(
-                            BoldFont
-                        )
-                        .ColorAndOpacity(
-                            this,
-                            &SMarginEditor::GetZoomControlButtonTextColor
-                        )
+                        .Font(BoldFont)
+                        .ColorAndOpacity(this, &SMarginEditor::GetEditorTextColor)
+                        .Text_Lambda([this]()
+                        {
+                            return bColorsExpanded
+                                ? NSLOCTEXT("MarginEditor", "AppearanceOpen", "\u25BE  Appearance")
+                                : NSLOCTEXT("MarginEditor", "AppearanceClosed", "\u25B8  Appearance");
+                        })
                     ]
-                    .OnClicked(
-                        this,
-                        &SMarginEditor::OnPreviewToggleClicked
-                    )
                 ]
+
+
 
                 + SHorizontalBox::Slot()
                 .AutoWidth()
@@ -2151,12 +2219,7 @@ void SMarginEditor::Construct(
                 )
                 [
                     SNew(SButton)
-                    .ButtonStyle(
-                        &EditorButtonStyle
-                    )
-                    .ButtonColorAndOpacity(
-                        ApplyButtonColor
-                    )
+                    .ButtonStyle(FAppStyle::Get(), "PrimaryButton")
                     .ForegroundColor(
                         ApplyTextColor
                     )
@@ -2199,6 +2262,7 @@ void SMarginEditor::Construct(
                 )
                 [
                     SNew(SCheckBox)
+                    .Padding(FMargin(6, 0, 0, 0))
                     .IsChecked(
                         this,
                         &SMarginEditor::GetCloseWindowOnApplyState
@@ -2228,6 +2292,11 @@ void SMarginEditor::Construct(
             + SVerticalBox::Slot()
             .AutoHeight()
             [
+                SNew(SBorder)
+                .Visibility_Lambda([this]() { return bColorsExpanded ? EVisibility::Visible : EVisibility::Collapsed; })
+                .Padding(FMargin(8, 8, 8, 0))
+                .BorderImage(PreviewPanelBrush.Get())
+                [
                 SNew(SHorizontalBox)
 
                 + SHorizontalBox::Slot()
@@ -2293,6 +2362,7 @@ void SMarginEditor::Construct(
                     )
                 ]
             ]
+                ]
         ]
     ];
 
@@ -2973,74 +3043,16 @@ void SMarginEditor::ClampMargins()
     const float SourceHeight =
         GetSourceHeight();
 
-    const float MaximumHorizontalMargins =
-        FMath::Max(
-            SourceWidth - 1.0f,
-            0.0f
-        );
-
-    const float MaximumVerticalMargins =
-        FMath::Max(
-            SourceHeight - 1.0f,
-            0.0f
-        );
-
-    LeftMargin = FMath::Clamp(LeftMargin, 0.0f, MaximumHorizontalMargins);
-    RightMargin = FMath::Clamp(RightMargin, 0.0f, MaximumHorizontalMargins);
-    TopMargin = FMath::Clamp(TopMargin, 0.0f, MaximumVerticalMargins);
-    BottomMargin = FMath::Clamp(BottomMargin, 0.0f, MaximumVerticalMargins);
-
-    if (
-        LeftMargin +
-        RightMargin >
-        MaximumHorizontalMargins
-    )
+    const auto LimitPair = [this](float& First, float& Second, float Extent, EHandle A, EHandle B)
     {
-        if (ActiveHandle == EHandle::Left)
-        {
-            LeftMargin =
-                FMath::Max(
-                    MaximumHorizontalMargins -
-                    RightMargin,
-                    0.0f
-                );
-        }
-        else
-        {
-            RightMargin =
-                FMath::Max(
-                    MaximumHorizontalMargins -
-                    LeftMargin,
-                    0.0f
-                );
-        }
-    }
-
-    if (
-        TopMargin +
-        BottomMargin >
-        MaximumVerticalMargins
-    )
-    {
-        if (ActiveHandle == EHandle::Top)
-        {
-            TopMargin =
-                FMath::Max(
-                    MaximumVerticalMargins -
-                    BottomMargin,
-                    0.0f
-                );
-        }
-        else
-        {
-            BottomMargin =
-                FMath::Max(
-                    MaximumVerticalMargins -
-                    TopMargin,
-                    0.0f
-                );
-        }
-    }
+        First = FMath::Clamp(First, 0.0f, Extent);
+        Second = FMath::Clamp(Second, 0.0f, Extent);
+        const bool bLimitFirst = ActiveHandle == A ? !bPushGuides : ActiveHandle == B && bPushGuides;
+        if (bLimitFirst) { First = FMath::Min(First, Extent - Second); }
+        else { Second = FMath::Min(Second, Extent - First); }
+    };
+    LimitPair(LeftMargin, RightMargin, SourceWidth, EHandle::Left, EHandle::Right);
+    LimitPair(TopMargin, BottomMargin, SourceHeight, EHandle::Top, EHandle::Bottom);
 }
 
 float SMarginEditor::PixelToDisplay(
@@ -3298,20 +3310,14 @@ void SMarginEditor::OnValueUnitChanged(
     );
 }
 
-FText SMarginEditor::GetPreviewToggleText() const
-{
-    return FText::FromString(
-        bPreviewPanelVisible
-            ? TEXT("Hide Preview")
-            : TEXT("Show Preview")
-    );
-}
 
 FReply SMarginEditor::OnPreviewToggleClicked()
 {
     bPreviewPanelVisible =
         !bPreviewPanelVisible;
-    PreviewPanelContainer->SetVisibility(EVisibility::Visible);
+    PreviewPanelContainer->SetVisibility(EVisibility::HitTestInvisible);
+    PreviewPanelContainer->SetRenderTransform(FSlateRenderTransform(FVector2f(PreviewPanelExpandedWidth - PreviewPanelWidth, 0.0f)));
+    PreviewHeader->SetRenderOpacity(bPreviewPanelVisible ? 0.0f : 1.0f);
     StartPreviewTimer();
 
     SavePreviewPanelVisibleSetting();
@@ -3335,44 +3341,28 @@ SMarginEditor::TickPreviewPanelAnimation(
         return EActiveTimerReturnType::Stop;
     }
 
-    const float TargetWidth =
-        bPreviewPanelVisible
-            ? PreviewPanelExpandedWidth
-            : 0.0f;
-
-    if (PreviewPanelWidth == TargetWidth)
+    const float Target = bPreviewPanelVisible ? 1.0f : 0.0f;
+    if (PreviewProgress == Target)
     {
-        if (bPreviewPanelVisible) { return EActiveTimerReturnType::Continue; }
-        PreviewPanelContainer->SetVisibility(EVisibility::Collapsed);
+        if (bPreviewPanelVisible && !PreviewWidget->IsPaused()) { return EActiveTimerReturnType::Continue; }
         bPreviewTimerActive = false;
         return EActiveTimerReturnType::Stop;
     }
 
-    PreviewPanelWidth =
-        FMath::FInterpConstantTo(
-            PreviewPanelWidth,
-            TargetWidth,
-            InDeltaTime,
-            PreviewPanelAnimationSpeed
-        );
-
-    if (
-        FMath::IsNearlyEqual(
-            PreviewPanelWidth,
-            TargetWidth,
-            0.01f
-        )
-    )
+    // Move the intact panel behind the workspace clip. Never squeeze the header or cards.
+    constexpr float Duration = 0.24f;
+    PreviewProgress = FMath::FInterpConstantTo(PreviewProgress, Target, InDeltaTime, 1.0f / Duration);
+    const float Reveal = FMath::SmoothStep(0.0f, 1.0f, PreviewProgress);
+    PreviewPanelWidth = PreviewPanelExpandedWidth * Reveal;
+    PreviewPanelContainer->SetRenderTransform(FSlateRenderTransform(
+        FVector2f(PreviewPanelExpandedWidth - PreviewPanelWidth, 0.0f)));
+    PreviewHeader->SetRenderOpacity(FMath::SmoothStep(0.61f, 0.97f, PreviewProgress));
+    if (PreviewProgress == Target)
     {
-        PreviewPanelWidth =
-            TargetWidth;
+        PreviewPanelContainer->SetVisibility(bPreviewPanelVisible ? EVisibility::Visible : EVisibility::Collapsed);
     }
 
-    PreviewPanelContainer->SetWidthOverride(
-        FOptionalSize(
-            PreviewPanelWidth
-        )
-    );
+
 
     ClampCanvasPan(
         GetCachedGeometry().GetLocalSize()
@@ -3402,249 +3392,56 @@ void SMarginEditor::UpdatePreviewWidget()
 
 void SMarginEditor::UpdateThemeColors()
 {
-    const float Luminance =
-        BackgroundColor.R * 0.2126f +
-        BackgroundColor.G * 0.7152f +
-        BackgroundColor.B * 0.0722f;
-
-    const bool bLightBackground =
-        Luminance >= 0.45f;
-
-    EditorTextColor =
-        bLightBackground
-            ? FLinearColor::Black
-            : FLinearColor::White;
-
-    if (bLightBackground)
+    EditorTextColor = ContrastInk(BackgroundColor);
+    const bool bLight = EditorTextColor == FLinearColor::Black;
+    const float Luma = 0.2126f * BackgroundColor.R + 0.7152f * BackgroundColor.G + 0.0722f * BackgroundColor.B;
+    const auto Tone = [this, Luma](float Level)
     {
-        PreviewPanelColor =
-            OffsetColor(
-                BackgroundColor,
-                -0.16f
-            );
-
-        PreviewCloseButtonColor =
-            OffsetColor(
-                BackgroundColor,
-                -0.28f
-            );
-
-        ZoomSliderBarColor =
-            OffsetColor(
-                BackgroundColor,
-                -0.34f
-            );
-
-        ZoomSliderHandleColor =
-            FLinearColor::Black;
-
-        DropdownItemColor =
-            OffsetColor(
-                BackgroundColor,
-                -0.12f
-            );
-    }
-    else
-    {
-        PreviewPanelColor =
-            OffsetColor(
-                BackgroundColor,
-                0.07f
-            );
-
-        PreviewCloseButtonColor =
-            OffsetColor(
-                BackgroundColor,
-                0.16f
-            );
-
-        ZoomSliderBarColor =
-            OffsetColor(
-                BackgroundColor,
-                0.18f
-            );
-
-        ZoomSliderHandleColor =
-            FLinearColor(
-                0.90f,
-                0.90f,
-                0.92f,
-                1.0f
-            );
-
-        DropdownItemColor =
-            OffsetColor(
-                BackgroundColor,
-                0.11f
-            );
-    }
-
-    PreviewPanelTextColor =
-        EditorTextColor;
-
-    PreviewCloseButtonTextColor =
-        EditorTextColor;
-
-    ZoomControlColor =
-        PreviewPanelColor;
-
-    ZoomControlTextColor =
-        PreviewPanelTextColor;
-
-    ZoomControlButtonColor =
-        PreviewCloseButtonColor;
-
-    ZoomControlButtonTextColor =
-        PreviewCloseButtonTextColor;
-
-    DropdownItemTextColor =
-        EditorTextColor;
-
-    const FLinearColor ButtonHoverColor =
-        bLightBackground
-            ? OffsetColor(
-                BackgroundColor,
-                -0.08f
-            )
-            : OffsetColor(
-                BackgroundColor,
-                0.22f
-            );
-
-    const FLinearColor ButtonPressedColor =
-        bLightBackground
-            ? OffsetColor(
-                BackgroundColor,
-                -0.34f
-            )
-            : OffsetColor(
-                BackgroundColor,
-                0.10f
-            );
-
-    const FLinearColor PanelOutlineColor =
-        bLightBackground
-            ? OffsetColor(
-                BackgroundColor,
-                -0.32f
-            )
-            : OffsetColor(
-                BackgroundColor,
-                0.18f
-            );
-
-    const FLinearColor ButtonOutlineColor =
-        bLightBackground
-            ? OffsetColor(
-                BackgroundColor,
-                -0.40f
-            )
-            : OffsetColor(
-                BackgroundColor,
-                0.24f
-            );
-
-    if (PreviewPanelBrush.IsValid())
-    {
-        PreviewPanelBrush->TintColor =
-            FSlateColor(
-                PreviewPanelColor
-            );
-
-        PreviewPanelBrush->OutlineSettings =
-            FSlateBrushOutlineSettings(
-                10.0f,
-                FSlateColor(
-                    PanelOutlineColor
-                ),
-                1.5f
-            );
-    }
-
-    if (ZoomControlBrush.IsValid())
-    {
-        ZoomControlBrush->TintColor =
-            FSlateColor(
-                ZoomControlColor
-            );
-
-        ZoomControlBrush->OutlineSettings =
-            FSlateBrushOutlineSettings(
-                10.0f,
-                FSlateColor(
-                    PanelOutlineColor
-                ),
-                1.5f
-            );
-    }
-
-    if (EditorButtonNormalBrush.IsValid())
-    {
-        EditorButtonNormalBrush->TintColor =
-            FSlateColor(
-                PreviewCloseButtonColor
-            );
-
-        EditorButtonNormalBrush->OutlineSettings =
-            FSlateBrushOutlineSettings(
-                7.0f,
-                FSlateColor(
-                    ButtonOutlineColor
-                ),
-                1.5f
-            );
-    }
-
-    if (EditorButtonHoveredBrush.IsValid())
-    {
-        EditorButtonHoveredBrush->TintColor =
-            FSlateColor(
-                ButtonHoverColor
-            );
-
-        EditorButtonHoveredBrush->OutlineSettings =
-            FSlateBrushOutlineSettings(
-                7.0f,
-                FSlateColor(
-                    ButtonOutlineColor
-                ),
-                1.5f
-            );
-    }
-
-    if (EditorButtonPressedBrush.IsValid())
-    {
-        EditorButtonPressedBrush->TintColor =
-            FSlateColor(
-                ButtonPressedColor
-            );
-
-        EditorButtonPressedBrush->OutlineSettings =
-            FSlateBrushOutlineSettings(
-                7.0f,
-                FSlateColor(
-                    ButtonOutlineColor
-                ),
-                1.5f
-            );
-    }
-
-    if (ColorDropdownItemBrush.IsValid())
-    {
-        ColorDropdownItemBrush->TintColor =
-            FSlateColor(
-                DropdownItemColor
-            );
-
-        ColorDropdownItemBrush->OutlineSettings =
-            FSlateBrushOutlineSettings(
-                5.0f,
-                FSlateColor(
-                    PanelOutlineColor
-                ),
-                1.0f
-            );
-    }
+        const float Spread = FMath::Max3(FMath::Abs(BackgroundColor.R - Luma),
+            FMath::Abs(BackgroundColor.G - Luma), FMath::Abs(BackgroundColor.B - Luma));
+        const float Tint = FMath::Min(0.58f, FMath::Min(Level * 0.60f, 1.0f - Level) / FMath::Max(Spread, 0.001f));
+        return FLinearColor(Level + Tint * (BackgroundColor.R - Luma),
+            Level + Tint * (BackgroundColor.G - Luma), Level + Tint * (BackgroundColor.B - Luma));
+    };
+    const bool bPale = Luma > 0.62f;
+    const bool bDeep = Luma < 0.038f;
+    const float Panel = bLight ? (bPale ? 0.50f : 0.86f) : (bDeep ? 0.062f : 0.014f);
+    const float Button = bLight ? (bPale ? 0.295f : (Luma < 0.36f ? 0.515f : 0.225f))
+        : (bDeep ? 0.132f : (Luma > 0.105f ? 0.058f : 0.133f));
+    PreviewPanelColor = ZoomControlColor = Tone(Panel);
+    PreviewCloseButtonColor = ZoomControlButtonColor = DropdownItemColor = Tone(Button);
+    PreviewPanelTextColor = ZoomControlTextColor = EditorTextColor;
+    PreviewCloseButtonTextColor = ZoomControlButtonTextColor = DropdownItemTextColor = EditorTextColor;
+    const FLinearColor ButtonHoverColor = Tone(bLight ? Button + 0.115f : FMath::Min(0.177f, Button + 0.065f));
+    const FLinearColor ButtonPressedColor = Tone(bLight ? FMath::Max(0.19f, Button - 0.085f) : Button * 0.55f);
+    ZoomSliderBarColor = Tone(bLight ? 0.095f : 0.48f);
+    ZoomSliderHandleColor = EditorTextColor;
+    MarginSpinStyle = FAppStyle::Get().GetWidgetStyle<FSpinBoxStyle>("NumericEntrySpinBox");
+    const FLinearColor Field = Tone(bLight ? (bPale ? 0.57f : 0.95f) : (bDeep ? 0.083f : 0.009f));
+    const FLinearColor Hover = Tone(bLight ? (bPale ? 0.45f : 0.78f) : 0.038f);
+    const FLinearColor Focus = Tone(bLight ? 0.96f : 0.022f);
+    const FLinearColor Fill = bLight ? FLinearColor(0.15f, 0.37f, 0.62f) : FLinearColor(0.025f, 0.11f, 0.22f);
+    const FLinearColor HoverFill = bLight ? FLinearColor(0.105f, 0.31f, 0.57f) : FLinearColor(0.03f, 0.145f, 0.29f);
+    const FLinearColor ActiveFill = bLight ? FLinearColor(0.07f, 0.265f, 0.54f) : FLinearColor(0.025f, 0.17f, 0.36f);
+    MarginSpinStyle
+        .SetBackgroundBrush(FSlateRoundedBoxBrush(Field, 4.0f, Tone(bLight ? 0.27f : 0.19f), 1.0f))
+        .SetHoveredBackgroundBrush(FSlateRoundedBoxBrush(Hover, 4.0f, Tone(bLight ? 0.17f : 0.32f), 1.0f))
+        .SetActiveBackgroundBrush(FSlateRoundedBoxBrush(Focus, 4.0f, FLinearColor(0.035f, 0.32f, 0.78f), 1.5f))
+        .SetInsetPadding(FMargin(1.5f))
+        .SetInactiveFillBrush(FSlateRoundedBoxBrush(Fill, 2.5f))
+        .SetHoveredFillBrush(FSlateRoundedBoxBrush(HoverFill, 2.5f))
+        .SetActiveFillBrush(FSlateRoundedBoxBrush(ActiveFill, 2.5f))
+        .SetForegroundColor(FSlateColor::UseForeground());
+    ZoomStyle = FAppStyle::Get().GetWidgetStyle<FSliderStyle>("Slider");
+    ZoomStyle.NormalBarImage.TintColor = ZoomStyle.HoveredBarImage.TintColor = FSlateColor(FLinearColor::White);
+    ZoomStyle.NormalThumbImage.TintColor = ZoomStyle.HoveredThumbImage.TintColor = FSlateColor(FLinearColor::White);
+    ZoomStyle.SetBarThickness(3.0f);
+    PreviewPanelBrush->TintColor = FSlateColor(PreviewPanelColor);
+    ZoomControlBrush->TintColor = FSlateColor(ZoomControlColor);
+    EditorButtonNormalBrush->TintColor = FSlateColor(PreviewCloseButtonColor);
+    EditorButtonHoveredBrush->TintColor = FSlateColor(ButtonHoverColor);
+    EditorButtonPressedBrush->TintColor = FSlateColor(ButtonPressedColor);
+    ColorDropdownItemBrush->TintColor = FSlateColor(DropdownItemColor);
 
     EditorButtonStyle =
         FButtonStyle();
@@ -3693,6 +3490,10 @@ void SMarginEditor::UpdateThemeColors()
             4.0f
         );
 
+    CustomColorButtonStyle = EditorButtonStyle;
+    CustomColorButtonStyle.Normal.TintColor = FSlateColor(Tone(bLight ? Panel - 0.16f : Panel + 0.069f));
+    CustomColorButtonStyle.Hovered.TintColor = FSlateColor(Tone(bLight ? Panel - 0.25f : 0.17f));
+    CustomColorButtonStyle.Pressed.TintColor = FSlateColor(Tone(bLight ? Panel - 0.30f : 0.04f));
     EditorComboBoxStyle =
         FAppStyle::Get().GetWidgetStyle<FComboBoxStyle>(
             TEXT("ComboBox")
@@ -3829,6 +3630,7 @@ void SMarginEditor::ApplyColorPreset(
     {
         case EColorSelector::Background:
         {
+            SelectedBackgroundColor = Preset;
             BackgroundColor =
                 Preset->Color;
 
@@ -3843,6 +3645,7 @@ void SMarginEditor::ApplyColorPreset(
 
         case EColorSelector::Guide:
         {
+            SelectedGuideColor = Preset;
             GuideColor =
                 Preset->Color;
 
@@ -3861,6 +3664,7 @@ void SMarginEditor::ApplyColorPreset(
 
         case EColorSelector::Canvas:
         {
+            SelectedCanvasColor = Preset;
             PreviewCardColor =
                 Preset->Color;
 
@@ -3887,6 +3691,19 @@ void SMarginEditor::ApplyColorPreset(
             break;
         }
     }
+}
+
+void SMarginEditor::CommitCustomColor(FLinearColor Color, EColorSelector Selector)
+{
+    Color = Color.GetClamped();
+    Color.A = 1.0f;
+    TSharedPtr<FColorPreset> Preset = MakeShared<FColorPreset>();
+    Preset->Name = FText::FromString(TEXT("Custom"));
+    Preset->Color = Color;
+    Preset->TextColor = ContrastInk(Color);
+    if (const auto& Menu = ColorMenus[static_cast<int32>(Selector)]) { Menu->ClearSelection(); }
+    ApplyColorPreset(Selector, Preset);
+    SaveColorPreset(Selector, Preset);
 }
 
 void SMarginEditor::SaveColorPreset(
@@ -3936,10 +3753,11 @@ void SMarginEditor::SaveColorPreset(
         }
     }
 
+    const FString Stored = Preset->Name.ToString() == TEXT("Custom") ? Preset->Color.ToString() : Preset->Name.ToString();
     GConfig->SetString(
         MarginColorConfigSection,
         Key,
-        *Preset->Name.ToString(),
+        *Stored,
         GEditorPerProjectIni
     );
 
@@ -4013,6 +3831,16 @@ SMarginEditor::LoadColorPreset(
         return Options[0];
     }
 
+    FLinearColor SavedColor;
+    if (SavedColor.InitFromString(SavedPresetName))
+    {
+        TSharedPtr<FColorPreset> Custom = MakeShared<FColorPreset>();
+        Custom->Name = FText::FromString(TEXT("Custom"));
+        Custom->Color = SavedColor.GetClamped();
+        Custom->Color.A = 1.0f;
+        Custom->TextColor = ContrastInk(Custom->Color);
+        return Custom;
+    }
     for (
         const TSharedPtr<FColorPreset>& Preset :
         Options
@@ -4644,7 +4472,7 @@ int32 SMarginEditor::OnPaint(
                     LeftGuideX,
                     PreviewRect.Position.Y +
                     PreviewRect.Size.Y *
-                    0.5f
+                    0.28f
                 ),
                 false,
                 TEXT("L")
@@ -4655,7 +4483,7 @@ int32 SMarginEditor::OnPaint(
                     RightGuideX,
                     PreviewRect.Position.Y +
                     PreviewRect.Size.Y *
-                    0.5f
+                    0.72f
                 ),
                 false,
                 TEXT("R")
@@ -4665,7 +4493,7 @@ int32 SMarginEditor::OnPaint(
                 FVector2D(
                     PreviewRect.Position.X +
                     PreviewRect.Size.X *
-                    0.5f,
+                    0.28f,
                     TopGuideY
                 ),
                 true,
@@ -4676,7 +4504,7 @@ int32 SMarginEditor::OnPaint(
                 FVector2D(
                     PreviewRect.Position.X +
                     PreviewRect.Size.X *
-                    0.5f,
+                    0.72f,
                     BottomGuideY
                 ),
                 true,
@@ -4804,6 +4632,15 @@ SMarginEditor::HitTestHandle(
             PreviewRect.Size.X +
             HandleHitDistance;
 
+    const FVector2D Relative = LocalPosition - PreviewRect.Position;
+    const auto HitsGrip = [this](double Across, double Along)
+    {
+        return FMath::Abs(Across) <= HandleSize * 0.5 + 2 && FMath::Abs(Along) <= HandleLength * 0.5 + 2;
+    };
+    if (HitsGrip(LocalPosition.X - LeftX, Relative.Y - PreviewRect.Size.Y * 0.28)) { return EHandle::Left; }
+    if (HitsGrip(LocalPosition.X - RightX, Relative.Y - PreviewRect.Size.Y * 0.72)) { return EHandle::Right; }
+    if (HitsGrip(LocalPosition.Y - TopY, Relative.X - PreviewRect.Size.X * 0.28)) { return EHandle::Top; }
+    if (HitsGrip(LocalPosition.Y - BottomY, Relative.X - PreviewRect.Size.X * 0.72)) { return EHandle::Bottom; }
     EHandle Closest = EHandle::None;
     double Distance = HandleHitDistance;
     auto Consider = [&](EHandle Handle, double Delta)
@@ -4815,12 +4652,20 @@ SMarginEditor::HitTestHandle(
             Distance = Gap;
         }
     };
-    if (bInsideVerticalRange)
+    if (bInsideVerticalRange && FMath::IsNearlyEqual(LeftX, RightX, 0.01f))
+    {
+        Consider(Relative.Y < PreviewRect.Size.Y * 0.5 ? EHandle::Left : EHandle::Right, LocalPosition.X - LeftX);
+    }
+    else if (bInsideVerticalRange)
     {
         Consider(EHandle::Left, LocalPosition.X - LeftX);
         Consider(EHandle::Right, LocalPosition.X - RightX);
     }
-    if (bInsideHorizontalRange)
+    if (bInsideHorizontalRange && FMath::IsNearlyEqual(TopY, BottomY, 0.01f))
+    {
+        Consider(Relative.X < PreviewRect.Size.X * 0.5 ? EHandle::Top : EHandle::Bottom, LocalPosition.Y - TopY);
+    }
+    else if (bInsideHorizontalRange)
     {
         Consider(EHandle::Top, LocalPosition.Y - TopY);
         Consider(EHandle::Bottom, LocalPosition.Y - BottomY);
@@ -4885,75 +4730,26 @@ void SMarginEditor::UpdateMarginsFromMouse(
         LocalPosition -
         DragStartPosition;
 
+    const bool bHorizontal = ActiveHandle == EHandle::Left || ActiveHandle == EHandle::Right;
+    const float Movement = bHorizontal ? Delta.X / ScaleX : Delta.Y / ScaleY;
+    float* Value = nullptr;
+    float Direction = 1.0f;
     switch (ActiveHandle)
     {
-        case EHandle::Left:
-        {
-            LeftMargin =
-                DragStartLeft +
-                Delta.X /
-                ScaleX;
-
-            break;
-        }
-
-        case EHandle::Top:
-        {
-            TopMargin =
-                DragStartTop +
-                Delta.Y /
-                ScaleY;
-
-            break;
-        }
-
-        case EHandle::Right:
-        {
-            RightMargin =
-                DragStartRight -
-                Delta.X /
-                ScaleX;
-
-            break;
-        }
-
-        case EHandle::Bottom:
-        {
-            BottomMargin =
-                DragStartBottom -
-                Delta.Y /
-                ScaleY;
-
-            break;
-        }
-
-        default:
-        {
-            break;
-        }
+        case EHandle::Left:   Value = &LeftMargin; break;
+        case EHandle::Top:    Value = &TopMargin; break;
+        case EHandle::Right:  Value = &RightMargin; Direction = -1.0f; break;
+        case EHandle::Bottom: Value = &BottomMargin; Direction = -1.0f; break;
+        default: return;
     }
-
-    LeftMargin =
-        FMath::RoundToFloat(
-            LeftMargin
-        );
-
-    TopMargin =
-        FMath::RoundToFloat(
-            TopMargin
-        );
-
-    RightMargin =
-        FMath::RoundToFloat(
-            RightMargin
-        );
-
-    BottomMargin =
-        FMath::RoundToFloat(
-            BottomMargin
-        );
-
+    const float Requested = FMath::RoundToFloat(DragStartMargin + Direction * Movement);
+    *Value = Requested;
     ClampMargins();
+    if (*Value != Requested)
+    {
+        DragStartPosition = LocalPosition;
+        DragStartMargin = *Value;
+    }
 
     UpdatePreviewWidget();
 
@@ -5049,17 +4845,14 @@ FReply SMarginEditor::OnMouseButtonDown(
     DragStartPosition =
         LocalPosition;
 
-    DragStartLeft =
-        LeftMargin;
-
-    DragStartTop =
-        TopMargin;
-
-    DragStartRight =
-        RightMargin;
-
-    DragStartBottom =
-        BottomMargin;
+    switch (Handle)
+    {
+        case EHandle::Left:   DragStartMargin = LeftMargin; break;
+        case EHandle::Top:    DragStartMargin = TopMargin; break;
+        case EHandle::Right:  DragStartMargin = RightMargin; break;
+        case EHandle::Bottom: DragStartMargin = BottomMargin; break;
+        default: break;
+    }
 
     Invalidate(
         EInvalidateWidgetReason::Paint

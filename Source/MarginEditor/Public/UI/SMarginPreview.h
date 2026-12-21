@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Styling/SlateBrush.h"
+#include "Styling/SlateTypes.h"
 #include "Widgets/SCompoundWidget.h"
 
 class SOverlay;
@@ -39,6 +40,9 @@ public:
     void Construct(
         const FArguments& InArgs
     );
+
+    bool IsPaused() const { return bPaused; }
+    void TogglePause() { bPaused = !bPaused; Invalidate(EInvalidateWidgetReason::Paint); }
 
     void SetBrush(
         const FSlateBrush& InBrush,
@@ -147,6 +151,7 @@ private:
     float CardPadding = 8.0f;
     float LabelHeight = 24.0f;
 
+    FSliderStyle ScaleStyle;
     FLinearColor CardColor = FLinearColor::White;
 
     FLinearColor TextColor = FLinearColor(
@@ -156,6 +161,7 @@ private:
         1.0f
     );
 
+    bool bPaused = false;
     float AnimationPhase = 0.0f;
     float AnimationScale = 0.0f;
 
